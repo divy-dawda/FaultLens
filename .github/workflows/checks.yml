@@ -1,0 +1,29 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Validate production configuration
+        env:
+          FAULTLENS_DOMAIN: faultlens.example.com
+        run: |
+          export FAULTLENS_SIGNUP_CODE="$(openssl rand -hex 32)"
+          docker compose -f compose.production.yaml config --quiet
+          docker compose -f compose.production.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+      - run: docker compose up --build -d --wait --wait-timeout 120
+      - run: npm run smoke
+      - run: npm run verify:docker
+      - run: docker compose exec -T faultlens npm run backup
+      - if: always()
+        run: docker compose down

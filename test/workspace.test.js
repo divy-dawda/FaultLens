@@ -1,0 +1,177 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import { WebSocket } from 'ws'
+import { Database } from '../server/storage.js'
+import { BasicTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'
+import { resourceFromAttributes } from '@opentelemetry/resources'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
+
+test(
+  'account sessions, private projects, key lifecycle, telemetry and logout',
+  { timeout: 35000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'faultlens-auth-'))
+    const file = join(dir, 'test.sqlite')
+    const db = new Database(file)
+    db.fault = 'none'
+    db.close()
+    const free = createServer()
+    free.listen(0, '127.0.0.1')
+    await once(free, 'listening')
+    const port = free.address().port
+    await new Promise((resolve) => free.close(resolve))
+    const origin = 'http://127.0.0.1:' + port
+    const code = randomBytes(32).toString('hex')
+    const proc = spawn(process.execPath, ['server/main.js'], {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        FAULTLENS_DB: file,
+        FAULTLENS_ORIGIN: 'https://faultlens.example.com',
+        FAULTLENS_SIGNUP_CODE: code,
+        FAULTLENS_PRODUCTION: 'true',
+      },
+    })
+    t.after(async () => {
+      if (proc.exitCode === null) {
+        const stopped = once(proc, 'exit')
+        proc.kill()
+        await stopped
+      }
+      rmSync(dir, { recursive: true, force: true })
+    })
+    await Promise.race([
+      once(proc.stdout, 'data'),
+      once(proc, 'exit').then(() => {
+        throw Error('test server exited')
+      }),
+    ])
+    const request = async (path, payload, cookie = '', key = '', status = 200) => {
+      const res = await fetch(origin + path, {
+        method: payload ? 'POST' : 'GET',
+        body: payload ? JSON.stringify(payload) : undefined,
+        headers: { 'Content-Type': 'application/json', cookie, 'x-faultlens-key': key, origin },
+      })
+      assert.equal(res.status, status, path)
+      const setCookie = res.headers.get('set-cookie')
+      if (setCookie) assert.match(setCookie, /HttpOnly; SameSite=Strict; Max-Age=\d+; Secure/)
+      return { ...(await res.json()), cookie: setCookie?.split(';')[0] }
+    }
+    const live = (account, project) =>
+      new WebSocket('ws://127.0.0.1:' + port + '/live?source=' + project + '&user=' + account.user.id, {
+        headers: { cookie: account.cookie, origin },
+      })
+    const credentials = {
+      email: 'test@example.invalid',
+      password: randomBytes(24).toString('hex'),
+      code,
+    }
+    const guest = await request('/api/workspace')
+    assert.equal(guest.registrationCodeRequired, true)
+    assert.equal(JSON.stringify(guest).includes(code), false)
+    await request('/api/signup', { ...credentials, code: undefined }, '', '', 403)
+    await request('/api/signup', { ...credentials, code: 'incorrect' }, '', '', 403)
+    await request('/api/projects', { name: 'A' }, '', '', 401)
+    await request('/api/fault', { fault: 'none' }, '', '', 401)
+    const one = await request('/api/signup', credentials)
+    await request('/api/signup', credentials, '', '', 409)
+    const two = await request('/api/signup', { ...credentials, email: 'second@example.invalid' })
+    await request('/api/login', { ...credentials, password: credentials.password + 'x' }, '', '', 401)
+    const a = await request('/api/projects', { name: 'Checkout' }, one.cookie, '', 201)
+    const b = await request('/api/projects', { name: 'Inventory' }, one.cookie, '', 201)
+    assert.notEqual(a.token, b.token)
+    await request('/api/projects', { name: 'checkout' }, one.cookie, '', 409)
+    assert.deepEqual((await request('/api/workspace', null, two.cookie)).projects, [])
+    await request('/api/projects/' + a.id + '/keys', {}, two.cookie, '', 404)
+    await assert.rejects(once(live(two, a.id), 'open'), /401/)
+    const data = {
+      resourceSpans: [
+        {
+          resource: { attributes: [{ key: 'service.name', value: { stringValue: 'Cart' } }] },
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  name: 'checkout',
+                  traceId: '1'.repeat(32),
+                  spanId: '2'.repeat(16),
+                  startTimeUnixNano: String(Date.now() - 30) + '000000',
+                  endTimeUnixNano: String(Date.now()) + '000000',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    await request('/v1/traces', data, one.cookie, '', 401)
+    await request('/demo/traces', data, one.cookie, a.token, 403)
+    await request('/v1/traces', data, '', a.token)
+    const workspace = await request('/api/workspace', null, one.cookie)
+    assert.equal(workspace.projects.find((p) => p.id === a.id).count, 1)
+    assert.equal(workspace.projects.find((p) => p.id === b.id).count, 0)
+    assert.ok(!JSON.stringify(workspace).includes(a.token))
+    data.resourceSpans[0].resource.attributes[0].value.stringValue = 'sample-gateway'
+    data.resourceSpans[0].scopeSpans[0].spans[0].name = 'FaultLens connection test'
+    await request('/v1/traces', data, '', b.token)
+    const sample = (await request('/api/workspace', null, one.cookie)).projects.find(
+      (p) => p.id === b.id,
+    )
+    assert.ok(sample.last)
+    assert.equal(sample.appLast, 0)
+    const exporter = new OTLPTraceExporter({
+      url: origin + '/v1/traces',
+      headers: { 'x-faultlens-key': b.token },
+    })
+    const provider = new BasicTracerProvider({
+      resource: resourceFromAttributes({ 'service.name': 'checkout-api' }),
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    })
+    provider.getTracer('example').startSpan('hello').end()
+    await provider.shutdown()
+    const connected = (await request('/api/workspace', null, one.cookie)).projects.find(
+      (p) => p.id === b.id,
+    )
+    assert.ok(connected.appLast)
+    assert.equal(connected.count, 2)
+    const socket = live(one, a.id)
+    const [frame] = await once(socket, 'message')
+    assert.equal(JSON.parse(frame).services[0].name, 'Cart')
+    const next = await request('/api/projects/' + a.id + '/keys', {}, one.cookie, '', 201)
+    await request('/api/projects/' + a.id + '/keys/' + a.keyId + '/revoke', {}, one.cookie)
+    await request('/v1/traces', data, '', a.token, 401)
+    await request('/v1/traces', data, '', next.token)
+    const closed = once(socket, 'close')
+    await request('/api/logout', {}, one.cookie)
+    assert.equal((await closed)[0], 4001)
+    assert.equal((await request('/api/workspace', null, one.cookie)).user, null)
+    const again = await request('/api/login', {
+      email: credentials.email,
+      password: credentials.password,
+    })
+    assert.equal(again.projects.length, 2)
+    assert.notEqual(again.cookie, one.cookie)
+    const stored = new Database(file)
+    try {
+      const account = stored.db.prepare('SELECT password_hash FROM users WHERE id=?').get(one.user.id)
+      assert.notEqual(account.password_hash, credentials.password)
+      assert.equal(
+        stored.db.prepare('SELECT count(*) AS n FROM ingest_keys WHERE digest=?').get(next.token).n,
+        0,
+      )
+      stored.db.prepare('UPDATE sessions SET expires=0 WHERE owner=?').run(one.user.id)
+      assert.equal((await request('/api/workspace', null, again.cookie)).user, null)
+    } finally {
+      stored.close()
+    }
+  },
+)

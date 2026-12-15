@@ -1,0 +1,4 @@
+{$FAULTLENS_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy faultlens:4173
+}

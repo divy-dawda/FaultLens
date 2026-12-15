@@ -1,0 +1,309 @@
+type Section = { title: string; text: string; code?: string; language?: string; note?: string }
+type Guide = { slug: string; group: string; title: string; intro: string; sections: Section[] }
+export const guides: Guide[] = [
+  {
+    slug: '',
+    group: 'Get started',
+    title: 'Quickstart',
+    intro:
+      'Follow a failed checkout across three services, then connect your own application to a private project.',
+    sections: [
+      {
+        title: 'Explore a sample incident',
+        text: 'Open the interactive demo on the homepage. Choose Payment outage, Slow cache or Database timeout. Select Trace to compare span durations. Select Replay to see the order in which services responded. The sample runs in your browser without an account.',
+      },
+      {
+        title: 'Create your account',
+        text: 'Select Get started and use a unique password of at least 12 characters. If registration requires a code, ask the person who runs your installation. Accounts stay on that server. Email verification and password recovery are unavailable.',
+      },
+      {
+        title: 'Set up a private project',
+        text: 'Open Projects and select Create project or New project. Give it a name such as Checkout staging. Save the ingestion key in a secret store before closing the connection guide. Each key sends traces to one project.',
+        note: 'The demo store is shared among signed-in users. Only the owner of a private project can view its traces and reports.',
+      },
+      {
+        title: 'Verify your first trace',
+        text: 'Choose Send test trace and open the dashboard. Look for sample-gateway calling sample-api. Configure your service using the OpenTelemetry guide, then make a request. The connection guide shows Application connected after receiving a non-sample trace.',
+      },
+      {
+        title: 'Investigate a failure',
+        text: 'Switch to Demo store. In Fault lab, choose a scenario. Watch the service map change and open the incident to inspect its evidence. Select Restore system when finished. Three healthy requests resolve the incident.',
+      },
+    ],
+  },
+  {
+    slug: 'installation',
+    group: 'Get started',
+    title: 'Local installation',
+    intro:
+      'Run the site, dashboard, trace receiver and demo store together. Start from a local copy of the project directory.',
+    sections: [
+      {
+        title: 'Start with Node.js',
+        text: 'Install Node.js 22.14 or newer and npm. From the project root, install dependencies, build the site and start the server.',
+        language: 'Shell',
+        code: 'npm ci\nnpm run build\nnpm start',
+        note: 'Open http://127.0.0.1:4173 in your browser. The workspace is at /app. The server binds to loopback by default.',
+      },
+      {
+        title: 'Start with Docker Compose',
+        text: 'Alternatively, run the local Compose configuration. Stop the Node server first if it uses port 4173. Compose publishes the same loopback port and stores SQLite in a named volume.',
+        language: 'Shell',
+        code: 'docker compose up --build -d\ndocker compose ps',
+      },
+      {
+        title: 'Check readiness',
+        text: 'A ready server returns HTTP 200 with ready set to true. During initialization the endpoint may return 503.',
+        language: 'Shell',
+        code: 'curl -fsS http://127.0.0.1:4173/api/health',
+      },
+      {
+        title: 'Develop locally',
+        text: 'Run npm run dev to use Vite. Refresh after editing the UI. Restart after backend changes. Use a separate FAULTLENS_DB file for development and run npm test for automated checks.',
+      },
+    ],
+  },
+  {
+    slug: 'opentelemetry',
+    group: 'Connect',
+    title: 'OpenTelemetry',
+    intro:
+      'Send uncompressed OTLP/HTTP JSON traces with a project key. Give each service a unique name and propagate W3C trace context across calls.',
+    sections: [
+      {
+        title: 'Configure an exporter',
+        text: 'Choose Projects and open Connect. Copy these variables into the server environment and restart the instrumented service. Use an exporter that supports HTTP JSON. Replace the endpoint and key for your installation.',
+        language: 'Environment',
+        code: 'OTEL_SERVICE_NAME=checkout-api\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4173/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json\nOTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=YOUR_INGESTION_KEY',
+        note: 'Keep the key out of browser bundles, logs and source control. Use HTTPS when traces cross a network.',
+      },
+      {
+        title: 'Try a Node.js trace',
+        text: 'Install these packages and set FAULTLENS_KEY to your ingestion key. Save the next example in trace.mjs, update its URL and run node trace.mjs.',
+        language: 'Shell',
+        code: 'npm install @opentelemetry/sdk-trace-base@2.8.0 @opentelemetry/resources@2.8.0 @opentelemetry/exporter-trace-otlp-http@0.219.0',
+      },
+      {
+        title: 'Send a span',
+        text: 'This example sends one span named hello. To connect services in a single trace, instrument inbound and outbound requests and forward traceparent.',
+        language: 'trace.mjs',
+        code: `import { BasicTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'
+import { resourceFromAttributes } from '@opentelemetry/resources'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
+
+const exporter = new OTLPTraceExporter({
+  url: 'http://127.0.0.1:4173/v1/traces',
+  headers: { 'x-faultlens-key': process.env.FAULTLENS_KEY }
+})
+const provider = new BasicTracerProvider({
+  resource: resourceFromAttributes({ 'service.name': 'checkout-api' }),
+  spanProcessors: [new SimpleSpanProcessor(exporter)]
+})
+provider.getTracer('checkout').startSpan('hello').end()
+await provider.shutdown()`,
+      },
+      {
+        title: 'Use a Collector',
+        text: 'Add this exporter to your Collector configuration. Include otlphttp/faultlens in the exporters list for the traces pipeline. Use a hostname the Collector can reach.',
+        language: 'YAML',
+        code: `exporters:
+  otlphttp/faultlens:
+    traces_endpoint: https://faultlens.example.com/v1/traces
+    encoding: json
+    compression: none
+    headers:
+      x-faultlens-key: \${env:FAULTLENS_KEY}`,
+      },
+      {
+        title: 'Receiver limits',
+        text: 'Send JSON batches of up to 4 MiB to POST /v1/traces. Use hexadecimal trace and span IDs, Unix nanosecond timestamps and error status code 2 for failures. FaultLens stores up to 128 spans per trace. Protobuf, gRPC and separate log and metric exports are unsupported.',
+      },
+    ],
+  },
+  {
+    slug: 'projects',
+    group: 'Connect',
+    title: 'Projects and keys',
+    intro: 'Separate environments and control who can send traces.',
+    sections: [
+      {
+        title: 'Choose a project boundary',
+        text: 'Use separate projects for staging and production. All services involved in a request should use keys for the same project. Spans from different projects cannot form one trace.',
+      },
+      {
+        title: 'Compare projects',
+        text: 'Projects shows request counts and error rates over 15 minutes, active incidents and the latest retained trace. It refreshes every eight seconds. Use the selector at the top of the dashboard to switch projects.',
+      },
+      {
+        title: 'Rotate a key',
+        text: 'Open Projects, Connect, then Manage keys. Generate a key, save it, update the exporter and verify a new trace before revoking the old key. An ingestion key grants write access only. Revocation preserves existing traces.',
+      },
+      {
+        title: 'Account access',
+        text: 'Accounts stay on the installation. Sessions expire after seven days. Open My account and sign out to end a session earlier. Each project has one owner. Shared project memberships are unavailable.',
+      },
+    ],
+  },
+  {
+    slug: 'tracing',
+    group: 'Investigate',
+    title: 'Service maps and traces',
+    intro: 'Use request paths and span timing to narrow down an unusual delay.',
+    sections: [
+      {
+        title: 'Read the overview',
+        text: 'Choose a 1, 5 or 15 minute window. Request rate and P95 latency use root spans. Error rate is the percentage of requests whose root span reported an error. Changes compare the selected window with the preceding one.',
+      },
+      {
+        title: 'Follow a dependency',
+        text: 'A connection appears when parent and child spans have different service names. Map nodes show P95 latency over the last ten seconds. Select one to see callers, dependencies and learned thresholds. A missing edge can indicate a missing parent span.',
+      },
+      {
+        title: 'Inspect a request',
+        text: 'Open Traces, filter by operation, service or trace ID and select a request to see its waterfall. Child spans can overlap. Compare each start and end time with the parent before attributing the entire delay to a child.',
+      },
+      {
+        title: 'Pause the view',
+        text: 'Select Live to pause the current view. Collection continues. Logs shows events derived from spans. It does not receive separate log records.',
+      },
+    ],
+  },
+  {
+    slug: 'detection',
+    group: 'Investigate',
+    title: 'Anomaly detection',
+    intro:
+      'FaultLens ranks probable causes using errors, timing and request paths. Check the evidence before changing a service.',
+    sections: [
+      {
+        title: 'Learn normal latency',
+        text: 'An operation starts with a 400 ms threshold. After 20 healthy samples, FaultLens uses the median and median absolute deviation (MAD) of up to 64 recent healthy values per service and operation.',
+        language: 'Latency threshold',
+        code: 'median + max(40 ms, 0.60 × median, 6 × 1.4826 × MAD)',
+        note: 'A consistently slow operation can trip the initial limit before it has a baseline. Check the sample count in service details.',
+      },
+      {
+        title: 'Recognize repeated signals',
+        text: 'Three consecutive errors or latency anomalies can open an incident. An observation gap above 15 seconds resets the run. For intermittent failures, the last 20 outcomes are compared with the preceding 40 to 80. The error rate must reach 20%, rise by 10 percentage points and meet the three-standard-error threshold.',
+      },
+      {
+        title: 'Rank possible causes',
+        text: 'The detector prefers a failing dependency over its caller. Without errors it checks for unusually slow operations. Among parallel candidates, it favors the longest duration. Clock skew, missing spans and delayed exports can affect attribution.',
+      },
+      {
+        title: 'Confirm recovery',
+        text: 'Three healthy requests to the affected operation close the incident. Earlier failures can remain visible in windowed metrics. Check the service map and inspect a new request.',
+      },
+    ],
+  },
+  {
+    slug: 'replay',
+    group: 'Investigate',
+    title: 'Incident replay',
+    intro:
+      'Reconstruct an incident from recorded events without resending requests or modifying the application.',
+    sections: [
+      {
+        title: 'Open the timeline',
+        text: 'Select Incidents and choose Replay. The first anomalous trace shows the order in which dependencies responded. Later events capture repeated signals, detection, selected impact counts and recovery.',
+      },
+      {
+        title: 'Compare events',
+        text: 'Play at 0.5× to 4× speed, step through events, select a timeline entry or drag the slider. Playback advances by event. Use the timestamps for elapsed time. Reopen an ongoing incident to load its latest snapshot.',
+      },
+      {
+        title: 'Export evidence',
+        text: 'Use Investigation or Reports to download a Markdown report with the probable cause, detection evidence, timeline and triggering trace. Review service names and messages before sharing.',
+      },
+    ],
+  },
+  {
+    slug: 'deployment',
+    group: 'Operate',
+    title: 'Deployment',
+    intro:
+      'Deploy one FaultLens instance with Docker Compose, Caddy and persistent SQLite storage on a server you control.',
+    sections: [
+      {
+        title: 'Prepare the host',
+        text: 'Install Docker Engine with the Compose plugin and copy the source tree onto the server. Point your public domain to that host. Allow inbound TCP traffic on ports 80 and 443. The application port stays inside the Compose network.',
+      },
+      {
+        title: 'Configure access',
+        text: 'Copy .env.example to .env and fill in both settings. Use a hostname without a scheme or path. Generate a registration code with openssl rand -hex 32. Give the code only to developers who may register.',
+        language: '.env',
+        code: 'FAULTLENS_DOMAIN=faultlens.example.com\nFAULTLENS_SIGNUP_CODE=REPLACE_ME',
+        note: 'Production Compose requires a domain and a 64-character hexadecimal code. Existing users can sign in without the code. Keep .env out of Git.',
+      },
+      {
+        title: 'Build and launch',
+        text: 'Run these commands from the project directory. Caddy handles certificates and forwards HTTP and WebSocket connections. This deployment has its own data volume. Local accounts and incidents are not uploaded.',
+        language: 'Shell',
+        code: 'docker compose -f compose.production.yaml config --quiet\ndocker compose -f compose.production.yaml up --build -d\ndocker compose -f compose.production.yaml ps',
+      },
+      {
+        title: 'Verify the deployment',
+        text: 'Replace the hostname below. Register with the code, create a project and send a test trace. Verify the map updates. Restart the application container and confirm that the project is still present.',
+        language: 'Shell',
+        code: 'curl -fsS https://faultlens.example.com/api/health\ndocker compose -f compose.production.yaml logs --tail 50 faultlens',
+      },
+      {
+        title: 'Plan for limits',
+        text: 'Use one app replica with persistent local storage. The demo store is shared by signed-in users. Review access, disk capacity and telemetry content before collecting real data. Email recovery, tenant quotas and automatic secret redaction are unavailable.',
+      },
+    ],
+  },
+  {
+    slug: 'storage',
+    group: 'Operate',
+    title: 'Storage and backups',
+    intro: 'Keep a consistent snapshot outside the application volume before upgrading.',
+    sections: [
+      {
+        title: 'Understand retention',
+        text: 'Each project retains up to 30 minutes or 60,000 raw traces. The dashboard lists the latest 100. Active incidents and the latest 60 resolved incidents retain independent evidence. Accounts, session records, key digests and detector state also persist.',
+      },
+      {
+        title: 'Create a backup',
+        text: 'For a local Node installation, run npm run backup. With production Compose, run the first command and substitute the printed filename into the second. Move the copy to protected off-host storage.',
+        language: 'Shell',
+        code: 'docker compose -f compose.production.yaml exec -T faultlens npm run backup\ndocker compose -f compose.production.yaml cp faultlens:/app/data/backups/FILE.sqlite ./FILE.sqlite',
+        note: 'Backups contain sensitive data. Encrypt them and restrict access. Copies inside the application volume still use server disk space.',
+      },
+      {
+        title: 'Restore or roll back',
+        text: 'Stop writes before restoring. Keep the current database and its WAL and SHM files together for rollback. Place the verified copy in a fresh data directory as faultlens.sqlite. For local testing select the copy with FAULTLENS_DB. Start a compatible build, check readiness and inspect the projects and incidents. A restored snapshot also restores key and session state at backup time.',
+      },
+    ],
+  },
+  {
+    slug: 'troubleshooting',
+    group: 'Operate',
+    title: 'Troubleshooting',
+    intro: 'Check the receiver response, the selected project and the timestamps of incoming requests.',
+    sections: [
+      {
+        title: 'No services appear',
+        text: 'Check that a request arrived in the selected window. Compare the project name and key suffix in Connect. Confirm the system clock is accurate. A container’s loopback address refers to itself, so choose an endpoint reachable from the exporter.',
+      },
+      {
+        title: 'HTTP 401 or 403',
+        text: 'For a 401 at /v1/traces, verify the x-faultlens-key header and check for revoked keys. For a 403 on the website, check that the proxy preserves Host and that FAULTLENS_ORIGIN matches the public origin.',
+      },
+      {
+        title: 'HTTP 400 or 415',
+        text: 'Send uncompressed JSON with Content-Type application/json. Confirm the payload uses resourceSpans and scopeSpans, IDs are hexadecimal and end times follow start times. Split batches larger than 4 MiB.',
+      },
+      {
+        title: 'Dashboard keeps reconnecting',
+        text: 'Check /api/health. Verify the proxy forwards /live with the WebSocket upgrade and original Host. Refresh and sign back in if the session expired. If writes fail, check available disk space and permissions on the data volume.',
+      },
+    ],
+  },
+]
+export const href = (g: Guide) => '/docs' + (g.slug ? '/' + g.slug : '')
+export const anchor = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-$/, '')

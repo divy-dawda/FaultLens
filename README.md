@@ -1,0 +1,149 @@
+# FaultLens
+
+[![Checks](https://github.com/divy-dawda/FaultLens/actions/workflows/checks.yml/badge.svg)](https://github.com/divy-dawda/FaultLens/actions/workflows/checks.yml)
+
+FaultLens is a self-hosted distributed request debugger. The React dashboard shows a service map, request metrics, live trace waterfalls, incident evidence and downloadable Markdown reports. The Node server runs a small demo store and can separately receive traces from your application.
+
+## Start locally
+
+Use Node.js 22.14 or newer and npm.
+
+```sh
+git clone https://github.com/divy-dawda/FaultLens.git
+cd FaultLens
+npm ci
+npm run build
+npm start
+```
+
+Open the [homepage and interactive demo](http://127.0.0.1:4173/), [documentation](http://127.0.0.1:4173/docs) or [workspace](http://127.0.0.1:4173/app). The public demo uses browser-only samples and never reads project data. Stop the process with Ctrl+C. To change the port, set the PORT environment variable. For frontend development use `npm run dev` instead of the build and start commands, then refresh the page after edits. Restart after changing the backend.
+
+Alternatively, with Docker Compose installed, run `docker compose up --build`. The Compose configuration publishes port 4173 on loopback only.
+
+To keep the Node workspace open alongside a separate Docker workspace, run the following in PowerShell. Use [localhost for Docker](http://localhost:4174/app) and [127.0.0.1 for Node](http://127.0.0.1:4173/app) to keep session cookies separate. Docker stores its own accounts and projects in a named volume. Stop the Docker workspace with `docker compose down` to retain that volume.
+
+```powershell
+$env:FAULTLENS_LOCAL_PORT = '4174'
+docker compose up --build -d --wait
+npm run smoke -- http://localhost:4174
+```
+
+## Deploy to a server
+
+Use one Linux host with Docker Engine, the Compose plugin and persistent storage. Keep the default local Compose setup and the development server on loopback. Production uses a separate Compose project and starts with an empty volume. Running it will not upload your local data.
+
+1. Point a DNS hostname to the host and allow TCP ports 80 and 443. Copy the source tree without `data/`, local secrets or build output.
+2. Copy `.env.example` to `.env` with permissions restricted to the operator. Set `FAULTLENS_DOMAIN` to the lowercase hostname alone. Generate a random registration code with `openssl rand -hex 32` and put the 64 hex characters in `FAULTLENS_SIGNUP_CODE`. Keep secrets out of version control and shared terminal output.
+3. Run the following from the source directory.
+
+```sh
+docker compose -f compose.production.yaml config --quiet
+docker compose -f compose.production.yaml up --build -d
+docker compose -f compose.production.yaml ps
+docker compose -f compose.production.yaml logs --tail 50 faultlens caddy
+```
+
+Only Caddy publishes ports. It manages [automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [proxies HTTP and WebSockets](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy). Compose sets `FAULTLENS_ORIGIN` from the domain and enables `FAULTLENS_PRODUCTION=true`. Keep the domain, certificate storage and database volumes available across restarts. Never run multiple app replicas against the same SQLite file. Static-only hosting cannot run the receiver or workspace.
+
+### Verify a release
+
+Run `npm run verify:docker` with Docker and a recent Compose plugin installed. It builds a disposable deployment on a random loopback port, trusts its local Caddy certificate only for the test, and checks sign-up, OTLP ingestion, secure WebSockets, backups and persistence across container replacement. It removes the temporary project and its volumes afterward. Public DNS and certificate issuance still need verification on the host.
+
+- Check `https://YOUR_HOST/api/health` for HTTP 200 and `{"ready":true}`. From a machine with the source and Node installed, run `npm run smoke -- https://YOUR_HOST` with the actual hostname. This checks the public pages, sitemap, assets, account gate configuration and private file exclusions without signing in.
+- Try the public demo and docs in a private window. Confirm registration requires a code. Register, create a private project, send a test trace and confirm live updates. Restart the app container and verify the project persists.
+- Give the registration code only to trusted users. To rotate it, change `.env` and run `docker compose -f compose.production.yaml up -d`. Rotation leaves existing accounts and sessions intact.
+- Check resource use, disk space and backups regularly. The built-in authentication limiter sees a shared client address behind Caddy. Apply per-client rate limits at your ingress before opening access to a wider audience.
+
+### Back up and roll back
+
+Run `npm run backup` for local Node, or use the following for production. Substitute the exact filename printed by the first command.
+
+```sh
+docker compose -f compose.production.yaml exec -T faultlens npm run backup
+docker compose -f compose.production.yaml cp faultlens:/app/data/backups/FILE.sqlite ./FILE.sqlite
+```
+
+The script takes an SQLite snapshot and runs a consistency check. Keep encrypted, access-controlled copies off the server. Monitor backup disk usage and test a restore on a separate instance. Before upgrading, record the previous revision and take a backup. To roll back, stop the app, preserve the current volume including WAL and SHM files, and run the previous build with a fresh data volume containing the verified snapshot as `/app/data/faultlens.sqlite`, writable by the container's `node` user. Recheck readiness and projects. Restoring can reactivate keys and sessions from the backup. Review them before reopening access.
+
+## Accounts and projects
+
+1. Choose **Get started** on the homepage. Use an email address and a unique password of 12–256 characters. Registration is local to this installation. There is no preconfigured account, email delivery, verification or password recovery.
+2. Select **Create project** and name the application or environment. Save the ingestion key while the connection guide is open. You can also explore **Demo store**, a shared sandbox available to every signed-in account.
+3. Choose **Environment**, **Node.js** or **Collector** for a ready-to-copy example. **Send test trace** submits a two-service sample through the project endpoint. The guide distinguishes that sample from a trace sent by an application.
+4. Click **Open dashboard**. The service map should show `sample-gateway` and `sample-api` after the test. The test counts toward project traffic until it leaves the observation window.
+5. Use **Projects** to compare request counts, error rates, open incidents and latest trace times across your projects. This view refreshes every eight seconds. Switch projects in the top bar. Open the account menu at the bottom of the sidebar to sign out.
+
+### Access and keys
+
+Each project has one owner. The server checks the session and project owner before opening a live feed. Traces, incident IDs, replays and learned baselines are scoped to the project. The demo is intentionally shared across accounts and changes to its fault scenario affect all demo viewers. Only demo services can receive injected faults.
+
+Use **Projects → Connect → Manage keys** to generate another key, update the exporter and revoke the old key. Key values are only returned when created. Lost keys cannot be retrieved. A key grants ingestion access to one project and cannot open a dashboard. Keep it out of client-side code, Git and shared logs.
+
+Account passwords use salted scrypt hashes. SQLite stores digests of session tokens and ingestion keys. Session cookies are HTTP-only with SameSite Strict and expire after seven days. Signing out revokes the current browser session. The local server limits failed sign-in and registration attempts per client address.
+
+## Investigate a failure
+
+1. Open **Demo store**. The first launch starts with Payments returning HTTP 503. On subsequent launches the last scenario is restored. If the system is healthy, use **Inject fault** to start a scenario.
+2. Follow the highlighted dependencies in **Service map**, then select **Investigate incident** to see the failing trace.
+3. Select **Restore system**. Watch for recovery after three healthy observations. Windowed metrics can still include earlier errors.
+4. Select **Subtle cache slowdown** under **Inject fault** after Redis has learned its baseline. Inspect the median, alert threshold and recorded latency. Other scenarios include a slow cache, payment outage and database timeout. Only one scenario runs at a time.
+5. Open **Reports** to download an incident as Markdown. Use **Live** in the top bar to pause or resume dashboard updates.
+
+The seven HTTP listeners run inside one Node process. The gateway generates requests to Products, Orders and Users. They call simulated Redis, Payments and PostgreSQL endpoints. Each listener emits OpenTelemetry server spans with propagated trace context. The simulated failure affects actual HTTP responses or delays. No real cache, database, payments or external customers are involved.
+
+On first launch, the demo seeds 30 minutes of synthetic history for the trend charts. The detector only considers live traces. The map uses 10-second P95 latency to react quickly. Cards compare the selected window to the preceding window. Error rate changes use percentage points. The Logs page displays events derived from trace spans.
+
+## Connect your application
+
+Create or select a private project. Send uncompressed OTLP/HTTP JSON to `POST http://127.0.0.1:4173/v1/traces` with Content-Type application/json and the project's `x-faultlens-key` header. Use an SDK or Collector supporting this encoding. Example SDK configuration for implementations supporting these settings
+
+```dotenv
+OTEL_SERVICE_NAME=checkout
+OTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=YOUR_INGESTION_KEY
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4173/v1/traces
+```
+
+Instrument each service with a distinct service name and propagate W3C trace context. Export spans with error status for failures. The key selects the project. An unkeyed export receives HTTP 401. Pre-upgrade unowned local records are not assigned to a new account automatically. The fault lab only controls demo services.
+
+## Incident replay
+
+Go to [Incidents](http://127.0.0.1:4173/app#incidents) and select **Replay**. The recorded request path highlights the services that have reported a response at each event. Use the timeline, previous and next buttons, position slider or playback controls (0.5× to 4×). Playback advances by event, with recorded timestamps shown to the millisecond. Replaying an incident never resends requests or injects faults.
+
+The first anomalous trace provides the initial response sequence. Later events record repeated anomalies, detection, selected affected-request totals and recovery. Long incidents retain counts at powers of two and the latest observation. Opening an ongoing incident captures a snapshot. Reopen it to see newer events. Markdown reports include the timeline and triggering trace.
+
+## Detection
+
+The backend groups spans by trace ID and follows parent IDs. It evaluates a recent trace with a root span once after a quiet period of 350 ms for the demo or five seconds for external telemetry. The deepest failing dependency takes priority, followed by latency anomalies. Parallel candidates are ranked by duration.
+
+- **Latency.** Each service and operation starts with a 400 ms limit. After 20 healthy observations, FaultLens uses up to 64 recent healthy samples. The threshold is the median plus the largest of 40 ms, 60% of that median, or six scaled median absolute deviations (MAD × 1.4826). Failed and anomalous traces do not train the baseline. Click a service on the map to see its current thresholds.
+- **Repeated failures.** Three consecutive errors or three consecutive latency anomalies for an operation trigger an incident. A gap above 15 seconds resets the run.
+- **Intermittent failures.** The latest 20 outcomes are compared with the preceding 40–80. The error rate must reach at least 20%, increase by 10 percentage points and exceed or match the previous rate plus three binomial standard errors.
+- **Recovery.** Three consecutive healthy observations of the affected operation resolve its incident.
+
+Treat the result as a hypothesis. Late spans, partial traces and clock skew can affect attribution. A normally slow operation may trigger the initial limit before a baseline is available. Per-source detector state is capped at 1,000 recently used operations.
+
+## Persistent storage
+
+The default SQLite file is `data/faultlens.sqlite`. Set `FAULTLENS_DB` before startup to change it. The built-in Node SQLite module may print an experimental warning. A single server process owns this file and uses a bounded memory cache for charts. The database, write-ahead log and shared-memory files are excluded from Git and Docker build contexts. Docker Compose mounts the named volume `faultlens-data` at `/app/data`.
+
+Trace ingestion commits before acknowledgement. Each evaluation batch stores completion flags, detector state and incident changes in one transaction. Restarts recover recent traces, learned baselines, active incidents, replay events and the selected demo scenario. Raw traces expire independently of incident evidence. The database can contain sensitive span names and messages. Limit local access and keep it out of source control.
+
+For an upgrade from a running in-memory 0.1 server, run `node scripts/import-memory.js` once before stopping that server and before creating a database. The script imports the incidents and latest 100 traces per project available from its WebSocket. Imported timelines use the original evidence trace and incident timestamps. The importer refuses to overwrite a database.
+
+## Scope and limits
+
+- Designed for a trusted team. Default local registration is open to everyone who can reach the server. Production Compose requires a registration code. There is no email verification, password reset, tenant quota or automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
+- SQLite retains up to 30 minutes or 60,000 raw traces per source, with at most 128 spans per trace. The dashboard lists the newest 100. Active incidents and the last 60 resolved incidents per source retain their evidence and replay timelines.
+- The receiver supports a subset of OTLP JSON with a 4 MiB request limit. No protobuf, gRPC, or independent log or metric ingestion.
+- New traces stream over the dashboard WebSocket once per second. Pausing the UI leaves server collection running.
+
+## Development
+
+- `npm test` runs unit tests and a loopback integration test.
+- `npm run build` type-checks the frontend, builds both entry points and pre-renders the public site and all guides. Run `npm run smoke` against a running production build.
+- `src/site/guides.ts` provides documentation, section anchors and local search content. `src/site/Demo.tsx` contains the public sample incidents.
+- `server/monitor.js` handles ingestion and aggregation. `server/detector.js` evaluates anomalies and records incident events. `server/storage.js` manages SQLite.
+- `server/demo.js` runs the demo services, fault controls and traffic.
+- `server/main.js` serves the UI, project API, OTLP endpoint and WebSocket feed. `server/accounts.js` manages users, sessions, projects and ingestion keys.
+- `src/` contains the TypeScript dashboard. The logo is in `public/logo.svg`.

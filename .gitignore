@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+!.env.example
+*.log
+.DS_Store
+coverage/
+data/
+*.sqlite*
+*.pem
+*.key
+*.pfx
+*.p12
+.ssh/
+.wrangler/
+.vercel/

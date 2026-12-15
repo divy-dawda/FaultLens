@@ -1,0 +1,32 @@
+name: faultlens-production
+services:
+  faultlens:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      FAULTLENS_PRODUCTION: "true"
+      FAULTLENS_ORIGIN: "https://${FAULTLENS_DOMAIN:?Set FAULTLENS_DOMAIN in .env}"
+      FAULTLENS_SIGNUP_CODE: "${FAULTLENS_SIGNUP_CODE:?Set FAULTLENS_SIGNUP_CODE in .env}"
+    volumes:
+      - faultlens-data:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      faultlens:
+        condition: service_healthy
+    environment:
+      FAULTLENS_DOMAIN: "${FAULTLENS_DOMAIN:?Set FAULTLENS_DOMAIN in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  faultlens-data:
+  caddy-data:
+  caddy-config:

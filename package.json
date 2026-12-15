@@ -1,0 +1,36 @@
+{
+  "name": "faultlens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "dev": "node server/main.js --dev",
+    "build": "tsc --noEmit && vite build && node scripts/prerender.js",
+    "backup": "node scripts/backup.js",
+    "smoke": "node scripts/smoke.js",
+    "verify:docker": "node scripts/verify-docker.js",
+    "start": "node server/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.219.0",
+    "@opentelemetry/resources": "2.8.0",
+    "@opentelemetry/sdk-trace-base": "2.8.0",
+    "lucide-react": "^0.545.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.9"
+  }
+}

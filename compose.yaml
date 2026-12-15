@@ -1,0 +1,13 @@
+name: faultlens
+services:
+  faultlens:
+    build: .
+    environment:
+      FAULTLENS_ORIGIN: "http://localhost:${FAULTLENS_LOCAL_PORT:-4173}"
+    ports:
+      - "127.0.0.1:${FAULTLENS_LOCAL_PORT:-4173}:4173"
+    init: true
+    volumes:
+      - faultlens-data:/app/data
+volumes:
+  faultlens-data:

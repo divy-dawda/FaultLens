@@ -1,0 +1,451 @@
+import { useState } from 'react'
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  FolderPlus,
+  KeyRound,
+  Box,
+  Plug,
+  Radio,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Eye,
+  EyeOff,
+  Layers,
+} from 'lucide-react'
+import { api, type Account, type Project } from './Account'
+
+type Issued = { keyId: string; token: string }
+export function ProjectList({
+  projects,
+  select,
+  manage,
+  create,
+}: {
+  projects: Project[]
+  select: (id: string) => void
+  manage: (p: Project) => void
+  create: () => void
+}) {
+  return (
+    <>
+      {!projects.length ? (
+        <article className="card welcome">
+          <div className="projectIcon">
+            <Layers />
+          </div>
+          <h2>Connect your first project</h2>
+          <p>
+            Give your application a private dashboard for traces, latency and incidents. Use a separate
+            project for each environment you want to monitor.
+          </p>
+          <button className="primary" onClick={create}>
+            <FolderPlus />
+            Create project
+          </button>
+        </article>
+      ) : (
+        <article className="card">
+          <header>
+            <h2>My projects</h2>
+            <small>Last 15 minutes</small>
+          </header>
+          {projects.map((p) => (
+            <div key={p.id} className="projectRow">
+              <div className="projectIcon">
+                <Box />
+              </div>
+              <button onClick={() => select(p.id)} className="projectName">
+                {p.name}
+                <small>
+                  {p.last
+                    ? 'Last trace at ' + new Date(p.last).toLocaleTimeString()
+                    : 'Waiting for traces'}
+                </small>
+              </button>
+              <div>
+                <b>{p.count.toLocaleString()}</b>
+                <small>Requests</small>
+              </div>
+              <div>
+                <b>{p.count ? ((100 * p.errors) / p.count).toFixed(1) + '%' : '—'}</b>
+                <small>Error rate</small>
+              </div>
+              <div>
+                <b className={p.active ? 'bad' : ''}>{p.active}</b>
+                <small>Active incidents</small>
+              </div>
+              <button className="outline" onClick={() => manage(p)}>
+                <KeyRound />
+                Connect
+              </button>
+              <button className="icon" aria-label={'Open ' + p.name} onClick={() => select(p.id)}>
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          ))}
+        </article>
+      )}
+      <article className="card demoCard">
+        <div className="projectIcon">
+          <Radio />
+        </div>
+        <div>
+          <h2>Demo store</h2>
+          <p>
+            Explore seven simulated services, inject faults and replay incidents. This demo is shared
+            across accounts.
+          </p>
+        </div>
+        <button className="outline" onClick={() => select('demo')}>
+          Open demo <ArrowRight />
+        </button>
+      </article>
+    </>
+  )
+}
+
+export function CreateProject({ created }: { created: (id: string, key: Issued) => void }) {
+  const [busy, setBusy] = useState(false),
+    [error, fail] = useState('')
+  return (
+    <form
+      className="create"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const name = new FormData(e.currentTarget).get('name')
+        setBusy(true)
+        fail('')
+        try {
+          const data = await api<Issued & { id: string }>('projects', { name })
+          created(data.id, data)
+        } catch (err) {
+          fail((err as Error).message)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <p>
+        Only your account can view this project's data. You'll receive a key to connect your services.
+      </p>
+      <label className="field">
+        Project name
+        <div>
+          <Box />
+          <input name="name" required maxLength={60} placeholder="Checkout staging" autoFocus />
+        </div>
+      </label>
+      {error && (
+        <p className="bad" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="primary wide" disabled={busy}>
+        {busy ? 'Creating…' : 'Create project'}
+        <ArrowRight />
+      </button>
+    </form>
+  )
+}
+
+// Send a real OTLP/HTTP request to the same endpoint as an instrumented service.
+async function sendSample(token: string) {
+  const hex = (n: number) =>
+    Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => x.toString(16).padStart(2, '0')).join(
+      '',
+    )
+  const traceId = hex(16),
+    root = hex(8),
+    start = Date.now() - 100
+  const resourceSpans = ['sample-gateway', 'sample-api'].map((service, i) => ({
+    resource: { attributes: [{ key: 'service.name', value: { stringValue: service } }] },
+    scopeSpans: [
+      {
+        spans: [
+          {
+            name: 'FaultLens connection test',
+            traceId,
+            spanId: i ? hex(8) : root,
+            parentSpanId: i ? root : '',
+            startTimeUnixNano: String(start + i * 16) + '000000',
+            endTimeUnixNano: String(start + 80 - i * 8) + '000000',
+          },
+        ],
+      },
+    ],
+  }))
+  const res = await fetch('/v1/traces', {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', 'x-faultlens-key': token },
+    body: JSON.stringify({ resourceSpans }),
+  })
+  if (!res.ok) throw Error('Could not send the test trace. Check that the key is still active.')
+  return traceId
+}
+
+export function Connection({
+  project: p,
+  initial,
+  account,
+  open,
+}: {
+  project: Project
+  initial?: Issued
+  account: Account
+  open: () => void
+}) {
+  const [issued, setIssued] = useState(initial),
+    [visible, reveal] = useState(false),
+    [copied, copy] = useState('')
+  const [error, fail] = useState(''),
+    [busy, setBusy] = useState(false),
+    [sample, setSample] = useState('')
+  const [confirm, revoke] = useState(''),
+    [format, choose] = useState('Environment')
+  const [service, rename] = useState('checkout-api')
+  const token = issued?.token
+  const endpoint = location.origin + '/v1/traces'
+  function snippet(secret: string) {
+    const name = service || 'checkout-api'
+    if (format === 'Collector')
+      return [
+        'exporters:',
+        '  otlphttp/faultlens:',
+        '    traces_endpoint: ' + endpoint,
+        '    encoding: json',
+        '    compression: none',
+        '    headers:',
+        '      x-faultlens-key: ' + secret,
+      ].join('\n')
+    if (format === 'Node.js')
+      return [
+        "import { BasicTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'",
+        "import { resourceFromAttributes } from '@opentelemetry/resources'",
+        "import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'",
+        '',
+        'const exporter = new OTLPTraceExporter({',
+        "  url: '" + endpoint + "',",
+        "  headers: { 'x-faultlens-key': process.env.FAULTLENS_KEY }",
+        '})',
+        'const provider = new BasicTracerProvider({',
+        "  resource: resourceFromAttributes({ 'service.name': '" + name + "' }),",
+        '  spanProcessors: [new SimpleSpanProcessor(exporter)]',
+        '})',
+        "const span = provider.getTracer('example').startSpan('hello')",
+        'span.end()',
+        'await provider.shutdown()',
+      ].join('\n')
+    return [
+      'OTEL_SERVICE_NAME=' + name,
+      'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=' + endpoint,
+      'OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json',
+      'OTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=' + secret,
+    ].join('\n')
+  }
+  async function run(work: () => Promise<void>) {
+    setBusy(true)
+    fail('')
+    try {
+      await work()
+    } catch (err) {
+      fail((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function clip(value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      copy(value === token ? 'key' : 'snippet')
+      setTimeout(() => copy(''), 2000)
+    } catch {
+      fail('Clipboard unavailable. Reveal and copy the value manually.')
+    }
+  }
+  const keyPath = 'projects/' + p.id + '/keys'
+  return (
+    <div className="connection">
+      <div className="between">
+        <h3>{p.name}</h3>
+        <span className={'tag ' + (p.last ? 'green' : 'yellow')}>
+          {p.appLast ? 'Application connected' : p.last ? 'Test trace received' : 'Waiting for traces'}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="bad">
+          {error}
+        </p>
+      )}
+      <h4>
+        <KeyRound />
+        1. Save your ingestion key
+      </h4>
+      {token ? (
+        <>
+          <p>This key is shown once. Keep it in your server's secret store.</p>
+          <div className="secret">
+            <code>{visible ? token : 'fl_••••••••••••••' + token.slice(-6)}</code>
+            <button
+              className="icon"
+              aria-label={visible ? 'Hide key' : 'Reveal key'}
+              onClick={() => reveal(!visible)}
+            >
+              {visible ? <EyeOff /> : <Eye />}
+            </button>
+            <button className="icon" aria-label="Copy key" onClick={() => clip(token)}>
+              {copied === 'key' ? <Check /> : <Copy />}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p>Use a saved key or generate a new one. Each key can only send telemetry to this project.</p>
+      )}
+      <details open={!token}>
+        <summary>Manage keys ({p.keys.length})</summary>
+        {p.keys.map((k) => (
+          <div className="keyRow" key={k.id}>
+            <b>…{k.hint}</b>
+            <small>{new Date(k.created).toLocaleDateString()}</small>
+            {confirm === k.id ? (
+              <>
+                <button className="link" onClick={() => revoke('')}>
+                  Cancel
+                </button>
+                <button
+                  className="link bad"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await api(keyPath + '/' + k.id + '/revoke', {})
+                      if (issued?.keyId === k.id) {
+                        setIssued(undefined)
+                        reveal(false)
+                      }
+                      revoke('')
+                      await account.refresh()
+                    })
+                  }
+                >
+                  Confirm revoke
+                </button>
+              </>
+            ) : (
+              <button className="link" onClick={() => revoke(k.id)}>
+                <Trash2 />
+                Revoke
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          className="outline"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const key = await api<Issued>(keyPath, {})
+              setIssued(key)
+              setSample('')
+              reveal(false)
+              await account.refresh()
+            })
+          }
+        >
+          Generate key
+        </button>
+      </details>
+      <h4>
+        <Plug />
+        2. Configure OpenTelemetry
+      </h4>
+      <div className="tabs">
+        {['Environment', 'Node.js', 'Collector'].map((x) => (
+          <button key={x} aria-pressed={format === x} onClick={() => choose(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+      {format !== 'Collector' && (
+        <label className="serviceInput">
+          Service name
+          <input
+            value={service}
+            placeholder="checkout-api"
+            maxLength={64}
+            onChange={(e) => rename(e.target.value.replace(/[^a-z0-9._-]/gi, ''))}
+          />
+        </label>
+      )}
+      {format === 'Environment' ? (
+        <p>
+          Set these variables on a service with an OTLP/HTTP JSON exporter. Restart it and make a
+          request.
+        </p>
+      ) : format === 'Collector' ? (
+        <p>
+          Add this exporter to your Collector and include otlphttp/faultlens in the traces pipeline. Use
+          a reachable host when running in another container.
+        </p>
+      ) : (
+        <>
+          <p>
+            Save this as trace.mjs and put the key in FAULTLENS_KEY. Use Node.js 22 and run node
+            trace.mjs after installing these packages.
+          </p>
+          <pre>
+            npm install @opentelemetry/sdk-trace-base@2.8.0 @opentelemetry/resources@2.8.0
+            @opentelemetry/exporter-trace-otlp-http@0.219.0
+          </pre>
+        </>
+      )}
+      <pre>{snippet(token && visible ? token : 'YOUR_INGESTION_KEY')}</pre>
+      <button className="link" onClick={() => clip(snippet(token || 'YOUR_INGESTION_KEY'))}>
+        <Copy />
+        {copied === 'snippet'
+          ? 'Copied'
+          : token && format !== 'Node.js'
+            ? 'Copy configuration with key'
+            : 'Copy snippet'}
+      </button>
+      <h4>
+        <ShieldCheck />
+        3. Verify ingestion
+      </h4>
+      <p aria-live="polite">
+        {sample && 'Test trace ' + sample.slice(0, 10) + ' accepted. '}
+        {p.appLast
+          ? 'Application trace received at ' +
+            new Date(p.appLast).toLocaleTimeString() +
+            '. Check the service map.'
+          : p.last || sample
+            ? 'The endpoint works. Waiting for your application to send its first trace.'
+            : token
+              ? 'Waiting for a trace. You can send a two-service sample to test the endpoint.'
+              : 'Waiting for your application. Generate a new key to send a test trace here.'}
+      </p>
+      <div className="actions">
+        {token && (
+          <button
+            className="outline"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                setSample(await sendSample(token))
+                await account.refresh()
+              })
+            }
+          >
+            <Send />
+            Send test trace
+          </button>
+        )}
+        <button className="primary" onClick={open}>
+          Open dashboard <ArrowRight />
+        </button>
+      </div>
+    </div>
+  )
+}
