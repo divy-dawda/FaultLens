@@ -337,6 +337,12 @@ em {
   inset: 0;
   opacity: 0;
   width: 100%;
+  color-scheme: light;
+}
+.scenarioPick select,
+.scenarioPick option {
+  color: #101e30;
+  background-color: #fff;
 }
 .scenarioPick:focus-within {
   outline: 2px solid var(--mint);
