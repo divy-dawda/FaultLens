@@ -2,6 +2,7 @@ import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { Accounts, ApiError } from './accounts.js'
 import { readFile } from 'node:fs/promises'
+import { chownSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { Monitor, decode } from './monitor.js'
 import { startDemo, scenarios } from './demo.js'
@@ -9,18 +10,36 @@ import { Database } from './storage.js'
 
 const port = Number(process.env.PORT || 4173)
 const host = process.env.HOST || '127.0.0.1'
-const origin = new URL(process.env.FAULTLENS_ORIGIN || 'http://127.0.0.1:' + port).origin
+const railway = Boolean(process.env.RAILWAY_SERVICE_ID)
+const configuredOrigin =
+  process.env.FAULTLENS_ORIGIN ||
+  (railway && process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')
+const origin = new URL(configuredOrigin || 'http://127.0.0.1:' + port).origin
 const signupCode = process.env.FAULTLENS_SIGNUP_CODE
 if (signupCode && !/^[0-9a-f]{64}$/i.test(signupCode))
   throw Error('FAULTLENS_SIGNUP_CODE must contain 64 hexadecimal characters')
 if (
-  process.env.FAULTLENS_PRODUCTION === 'true' &&
+  (railway || process.env.FAULTLENS_PRODUCTION === 'true') &&
   (!signupCode ||
     !origin.startsWith('https://') ||
-    origin !== process.env.FAULTLENS_ORIGIN ||
+    origin !== configuredOrigin ||
     process.argv.includes('--dev'))
 )
   throw Error('Production requires a registration code, an exact HTTPS origin and a production build')
+if (railway) {
+  if (
+    process.env.RAILWAY_VOLUME_MOUNT_PATH !== '/app/data' ||
+    (process.env.FAULTLENS_DB && process.env.FAULTLENS_DB !== '/app/data/faultlens.sqlite')
+  )
+    throw Error('Mount the Railway volume at /app/data before starting FaultLens')
+  // Railway mounts a new volume as root. Drop privileges before opening SQLite or any port.
+  if (process.getuid?.() === 0) {
+    chownSync('/app/data', 1000, 1000)
+    process.setgroups([])
+    process.setgid('node')
+    process.setuid('node')
+  }
+}
 const db = new Database()
 const origins = new Set([origin, 'http://127.0.0.1:' + port, 'http://localhost:' + port])
 const accounts = new Accounts(db, origin, signupCode)
@@ -105,7 +124,12 @@ const app = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   try {
-    if (!allowed(req)) return reply(403, { error: 'Unrecognized host or origin' })
+    const probe =
+      railway &&
+      req.method === 'GET' &&
+      path === '/api/health' &&
+      req.headers.host === 'healthcheck.railway.app'
+    if (!probe && !allowed(req)) return reply(403, { error: 'Unrecognized host or origin' })
     if (path === '/api/workspace' && req.method === 'GET') {
       const user = accounts.session(accounts.sessionId(req))
       return reply(
@@ -260,6 +284,7 @@ demo = await startDemo(
   firstRun,
   db.fault,
   internal,
+  railway ? () => Array.from(ws.clients).some((client) => client.store === 'demo') : undefined,
 )
 if (firstRun) db.fault = demo.fault
 console.log('FaultLens ready at http://127.0.0.1:' + port)

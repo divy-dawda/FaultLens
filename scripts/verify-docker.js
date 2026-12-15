@@ -9,13 +9,30 @@ import { WebSocket } from 'ws'
 // Run production services in a unique project. Only Caddy is reachable from the host.
 const project = 'faultlens-check-' + randomBytes(8).toString('hex')
 const code = randomBytes(32).toString('hex')
+const railway = process.argv.includes('--railway')
+const overlay =
+  `services:
+  caddy:
+    ports: !override ["127.0.0.1::443"]
+` +
+  (railway
+    ? `  faultlens:
+    init: false
+    user: "0"
+    environment:
+      FAULTLENS_ORIGIN: ""
+      RAILWAY_PUBLIC_DOMAIN: localhost
+      RAILWAY_SERVICE_ID: local-test
+      RAILWAY_VOLUME_MOUNT_PATH: /app/data
+`
+    : '')
 function compose(...args) {
   return execFileSync(
     'docker',
     ['compose', '-p', project, '-f', 'compose.production.yaml', '-f', '-', ...args],
     {
       env: { ...process.env, FAULTLENS_DOMAIN: 'localhost', FAULTLENS_SIGNUP_CODE: code },
-      input: 'services:\n  caddy:\n    ports: !override ["127.0.0.1::443"]\n',
+      input: overlay,
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'inherit'],
@@ -90,6 +107,10 @@ try {
     await delay(500)
   }
   assert.equal((await api('/api/workspace')).body.registrationCodeRequired, true)
+  if (railway) {
+    assert.match(compose('exec', '-T', 'faultlens', 'cat', '/proc/1/status'), /^Uid:\s+1000\s+1000/m)
+    console.log('Verified Railway startup drops privileges to the node user')
+  }
   const account = { email: 'verify@example.invalid', password: randomBytes(24).toString('hex') }
   await api('/api/signup', account, {}, 403)
   const signup = await api('/api/signup', { ...account, code })

@@ -1,0 +1,16 @@
+.git/
+.github/
+.env*
+.railway/
+.ssh/
+node_modules/
+dist/
+dist-pages/
+data/
+coverage/
+*.log
+*.sqlite*
+*.pem
+*.pfx
+*.p12
+*.key

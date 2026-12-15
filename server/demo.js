@@ -56,7 +56,14 @@ function seed(monitor) {
   }
 }
 
-export async function startDemo(monitor, url, seedHistory = true, savedFault, internal) {
+export async function startDemo(
+  monitor,
+  url,
+  seedHistory = true,
+  savedFault,
+  internal,
+  hasViewer = () => true,
+) {
   if (seedHistory) {
     seed(monitor)
     monitor.database?.ingest(monitor.source, monitor.traces.values())
@@ -115,6 +122,10 @@ export async function startDemo(monitor, url, seedHistory = true, savedFault, in
   }
   function traffic() {
     if (!running) return
+    if (!hasViewer()) {
+      setTimeout(traffic, 1000)
+      return
+    }
     fetch(addresses.get(gateway) + '/' + pick())
       .then((r) => r.text())
       .catch(() => {})

@@ -30,6 +30,18 @@ docker compose up --build -d --wait
 npm run smoke -- http://localhost:4174
 ```
 
+## Hosted demo and application
+
+GitHub Pages publishes the landing page, browser demo and guides. The static build has no database access. To link it to a running workspace, set the Actions repository variable `FAULTLENS_WORKSPACE_URL` to the verified HTTPS origin without a trailing slash and rerun **Public website**. The default static build links to self-hosting instructions.
+
+### Railway with persistent storage
+
+1. Use one service on a [free workspace](https://docs.railway.com/pricing/free-plan). Select the repository's Dockerfile and attach a volume at `/app/data`. Keep a single replica. Generate the Railway public domain with target port 4173.
+2. Set `PORT=4173`, `RAILWAY_RUN_UID=0` and a private `FAULTLENS_SIGNUP_CODE` generated with `openssl rand -hex 32`. Keep the code in Railway service variables. Railway mounts the volume as root. The server sets directory ownership, drops privileges to the node user and then opens SQLite. Startup requires the volume, a valid registration code and an HTTPS domain.
+3. Deploy and check `/api/health`. Run `npm run smoke -- https://YOUR_HOST` from a checkout. Test registration, ingestion and replay, then check that the project persists after redeploying. The registration code is for trusted users only.
+
+Idle free services can sleep and usage limits can pause the service. Keep an eye on disk space and take backups off the volume. On Railway the demo generates new requests only while a client is viewing the demo store. Private project ingestion works independently. To rehearse the Railway startup and volume checks locally run `npm run verify:docker -- --railway`.
+
 ## Deploy to a server
 
 Use one Linux host with Docker Engine, the Compose plugin and persistent storage. Keep the default local Compose setup and the development server on loopback. Production uses a separate Compose project and starts with an empty volume. Running it will not upload your local data.
