@@ -14,7 +14,7 @@ export const guides: Guide[] = [
       },
       {
         title: 'Create your account',
-        text: 'Select Get started and use a unique password of at least 12 characters. If registration requires a code, ask the person who runs your installation. Accounts stay on that server. Email verification and password recovery are unavailable.',
+        text: 'On a running FaultLens server, select Get started and use a unique password of at least 12 characters. If registration requires a code, ask the person who runs your installation. Accounts stay on that server. Email verification and password recovery are unavailable.',
       },
       {
         title: 'Set up a private project',
@@ -42,14 +42,14 @@ export const guides: Guide[] = [
         title: 'Start with Node.js',
         text: 'Install Node.js 22.14 or newer and npm. From the project root, install dependencies, build the site and start the server.',
         language: 'Shell',
-        code: 'npm ci\nnpm run build\nnpm start',
+        code: 'git clone https://github.com/divy-dawda/FaultLens.git\ncd FaultLens\nnpm ci\nnpm run build\nnpm start',
         note: 'Open http://127.0.0.1:4173 in your browser. The workspace is at /app. The server binds to loopback by default.',
       },
       {
         title: 'Start with Docker Compose',
         text: 'Alternatively, run the local Compose configuration. Stop the Node server first if it uses port 4173. Compose publishes the same loopback port and stores SQLite in a named volume.',
         language: 'Shell',
-        code: 'docker compose up --build -d\ndocker compose ps',
+        code: 'git clone https://github.com/divy-dawda/FaultLens.git\ncd FaultLens\ndocker compose up --build -d\ndocker compose ps',
       },
       {
         title: 'Check readiness',

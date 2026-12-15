@@ -1,5 +1,7 @@
 # FaultLens
 
+[Interactive demo](https://divy-dawda.github.io/FaultLens/#demo) · [Documentation](https://divy-dawda.github.io/FaultLens/docs/)
+
 [![Checks](https://github.com/divy-dawda/FaultLens/actions/workflows/checks.yml/badge.svg)](https://github.com/divy-dawda/FaultLens/actions/workflows/checks.yml)
 
 FaultLens is a self-hosted distributed request debugger. The React dashboard shows a service map, request metrics, live trace waterfalls, incident evidence and downloadable Markdown reports. The Node server runs a small demo store and can separately receive traces from your application.

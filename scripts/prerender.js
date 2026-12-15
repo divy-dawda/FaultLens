@@ -1,8 +1,12 @@
 import { createServer } from 'vite'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-const template = await readFile('dist/index.html', 'utf8')
+const pages = process.argv.includes('--pages')
+const out = pages ? 'dist-pages' : 'dist'
+const template = await readFile(out + '/index.html', 'utf8')
 const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
 const vite = await createServer({
+  mode: pages ? 'pages' : 'production',
+  base: pages ? '/FaultLens/' : '/',
   configFile: false,
   server: { middlewareMode: true, hmr: false, watch: null },
   appType: 'custom',
@@ -10,7 +14,7 @@ const vite = await createServer({
 })
 try {
   const { routes, render } = await vite.ssrLoadModule('/src/site/render.tsx')
-  await writeFile('dist/routes.json', JSON.stringify(routes))
+  if (!pages) await writeFile(out + '/routes.json', JSON.stringify(routes))
   for (const path of routes) {
     const { title, description, body } = render(path)
     const head =
@@ -27,8 +31,8 @@ try {
       .replace(/<title>.*?<\/title>/, () => head)
       .replace('<div id="root"></div>', () => '<div id="root">' + body + '</div>')
     if (!html.includes('<h1')) throw Error('Missing page ' + path)
-    await mkdir('dist' + path, { recursive: true })
-    await writeFile('dist' + path + '/index.html', html)
+    await mkdir(out + path, { recursive: true })
+    await writeFile(out + path + '/index.html', html)
   }
   console.log('Pre-rendered ' + routes.length + ' public pages')
 } finally {

@@ -1,9 +1,15 @@
+/// <reference types="vite/client" />
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { Site, meta } from './Site'
 import '@fontsource-variable/inter'
 import './site.css'
-const path = location.pathname.replace(/\/$/, '') || '/'
+const path =
+  location.pathname
+    .slice(import.meta.env.BASE_URL.length - 1)
+    .replace(/\/index\.html$/, '')
+    .replace(/\/$/, '') || '/'
 function redirectBookmark() {
+  if (import.meta.env.MODE === 'pages') return false
   if (
     path !== '/' ||
     !/^#(overview|service-map|traces|logs|incidents|fault-lab|reports|projects)$/.test(location.hash)

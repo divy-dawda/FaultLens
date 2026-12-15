@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node server/main.js --dev",
     "build": "tsc --noEmit && vite build && node scripts/prerender.js",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node scripts/prerender.js --pages",
     "backup": "node scripts/backup.js",
     "smoke": "node scripts/smoke.js",
     "verify:docker": "node scripts/verify-docker.js",

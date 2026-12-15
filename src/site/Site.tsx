@@ -20,6 +20,24 @@ import {
 import { Demo } from './Demo'
 import { guides, anchor, href } from './guides'
 
+const base = import.meta.env.BASE_URL
+const repository = 'https://github.com/divy-dawda/FaultLens'
+const pages = import.meta.env.MODE === 'pages'
+const workspace = pages ? import.meta.env.VITE_WORKSPACE_URL || '' : ''
+const standalone = pages && !workspace
+function Link({ href, ...props }: React.ComponentProps<'a'> & { href: string }) {
+  if (pages && href.startsWith('/')) {
+    if (href.startsWith('/app')) {
+      if (workspace) href = workspace + href
+      else href = href === '/app' ? repository : base + 'docs/installation/'
+    } else {
+      const [path, hash] = href.split('#')
+      href = base + path.slice(1) + (path === '/' ? '' : '/') + (hash ? '#' + hash : '')
+    }
+  }
+  return <a {...props} href={href} />
+}
+
 export const routes = ['/', ...guides.map(href)]
 export function meta(path: string) {
   const guide = guides.find((g) => href(g) === path)
@@ -34,10 +52,10 @@ export function meta(path: string) {
 
 function Brand() {
   return (
-    <a className="brand" href="/">
-      <img src="/logo.svg" width="34" height="34" alt="" />
+    <Link className="brand" href="/">
+      <img src={base + 'logo.svg'} width="34" height="34" alt="" />
       FaultLens
-    </a>
+    </Link>
   )
 }
 function Header({ docs }: { docs: boolean }) {
@@ -47,20 +65,20 @@ function Header({ docs }: { docs: boolean }) {
       <div className="wrap top">
         <Brand />
         <nav aria-label="Main" className={open ? 'expanded' : ''} onClick={() => toggle(false)}>
-          <a href="/#features">Features</a>
-          <a href="/#how-it-works">How it works</a>
-          <a className={docs ? 'selected' : ''} href="/docs">
+          <Link href="/#features">Features</Link>
+          <Link href="/#how-it-works">How it works</Link>
+          <Link className={docs ? 'selected' : ''} href="/docs">
             Documentation
-          </a>
-          <a className="mobileSign" href="/app">
-            Sign in
-          </a>
+          </Link>
+          <Link className="mobileSign" href="/app">
+            {standalone ? 'GitHub' : 'Sign in'}
+          </Link>
         </nav>
         <div className="navEnd">
-          <a href="/app">Sign in</a>
-          <a className="btn" href="/app?signup=1">
+          <Link href="/app">{standalone ? 'GitHub' : 'Sign in'}</Link>
+          <Link className="btn" href="/app?signup=1">
             Get started <ArrowRight />
-          </a>
+          </Link>
           <button aria-label="Toggle navigation" aria-expanded={open} onClick={() => toggle(!open)}>
             {open ? <X /> : <Menu />}
           </button>
@@ -153,10 +171,10 @@ function Landing() {
         </svg>
         <div className="wrap">
           <div className="intro">
-            <a className="kicker" href="/docs/opentelemetry">
+            <Link className="kicker" href="/docs/opentelemetry">
               <Radar />
               Built for OpenTelemetry
-            </a>
+            </Link>
             <h1>
               Trace failures to their <em>source.</em>
             </h1>
@@ -165,13 +183,13 @@ function Landing() {
               root cause faster.
             </p>
             <div className="actions">
-              <a className="btn" href="/app?signup=1">
+              <Link className="btn" href="/app?signup=1">
                 Get started <ArrowRight />
-              </a>
-              <a className="btn secondary" href="#demo">
+              </Link>
+              <Link className="btn secondary" href="#demo">
                 <Play />
                 Explore demo
-              </a>
+              </Link>
             </div>
           </div>
           <Demo />
@@ -182,13 +200,13 @@ function Landing() {
         <h2>Follow a request across your stack.</h2>
         <div className="tiles">
           {features.map(({ icon: Icon, title, body, link }) => (
-            <a key={link} href={'/docs/' + link}>
+            <Link key={link} href={'/docs/' + link}>
               <Icon />
               <h3>
                 {title} <ArrowUpRight />
               </h3>
               <p>{body}</p>
-            </a>
+            </Link>
           ))}
         </div>
       </section>
@@ -209,10 +227,10 @@ function Landing() {
                 spans.
               </li>
             </ol>
-            <a href="/docs/opentelemetry" className="inline">
+            <Link href="/docs/opentelemetry" className="inline">
               <BookOpen />
               Read the integration guide <ArrowRight />
-            </a>
+            </Link>
           </div>
           <Code
             label="Exporter configuration"
@@ -222,9 +240,9 @@ function Landing() {
       </section>
       <section className="wrap cta">
         <h2>Run FaultLens on your own infrastructure.</h2>
-        <a className="btn" href="/docs/deployment">
+        <Link className="btn" href="/docs/deployment">
           Deployment guide <ArrowRight />
-        </a>
+        </Link>
       </section>
     </main>
   )
@@ -264,7 +282,7 @@ function Documentation({ path }: { path: string }) {
     return (
       <main className="wrap features">
         <h1>Guide unavailable</h1>
-        <a href="/docs">Return to the quickstart</a>
+        <Link href="/docs">Return to the quickstart</Link>
       </main>
     )
   return (
@@ -302,9 +320,9 @@ function Documentation({ path }: { path: string }) {
             <>
               <h4>{results.length ? 'Search results' : 'No guides found'}</h4>
               {results.map((r) => (
-                <a key={r.url} href={r.url}>
+                <Link key={r.url} href={r.url}>
                   {r.name}
-                </a>
+                </Link>
               ))}
             </>
           ) : (
@@ -314,9 +332,9 @@ function Documentation({ path }: { path: string }) {
                 {guides
                   .filter((g) => g.group === group)
                   .map((g) => (
-                    <a href={href(g)} key={g.slug} aria-current={current === g ? 'page' : undefined}>
+                    <Link href={href(g)} key={g.slug} aria-current={current === g ? 'page' : undefined}>
                       {g.title}
-                    </a>
+                    </Link>
                   ))}
               </div>
             ))
@@ -329,19 +347,19 @@ function Documentation({ path }: { path: string }) {
         <p>{current.intro}</p>
         {index === 0 && (
           <div className="actions">
-            <a href="/#demo" className="btn">
+            <Link href="/#demo" className="btn">
               <Play />
               Explore demo
-            </a>
-            <a className="btn secondary" href="/app?signup=1">
-              Create account
-            </a>
+            </Link>
+            <Link className="btn secondary" href="/app?signup=1">
+              {standalone ? 'Install FaultLens' : 'Create account'}
+            </Link>
           </div>
         )}
         {current.sections.map((s) => (
           <section key={s.title} id={anchor(s.title)}>
             <h2>
-              <a href={'#' + anchor(s.title)}>{s.title}</a>
+              <Link href={'#' + anchor(s.title)}>{s.title}</Link>
             </h2>
             <p>{s.text}</p>
             {s.code && <Code value={s.code} label={s.language} />}
@@ -355,25 +373,25 @@ function Documentation({ path }: { path: string }) {
         ))}
         <div className="paging">
           {index > 0 && (
-            <a href={href(guides[index - 1])}>
+            <Link href={href(guides[index - 1])}>
               <ArrowLeft />
               {guides[index - 1].title}
-            </a>
+            </Link>
           )}
           {index < guides.length - 1 && (
-            <a href={href(guides[index + 1])}>
+            <Link href={href(guides[index + 1])}>
               {guides[index + 1].title}
               <ArrowRight />
-            </a>
+            </Link>
           )}
         </div>
       </article>
       <nav className="contents" aria-label="On this page">
         <h4>On this page</h4>
         {current.sections.map((s) => (
-          <a key={s.title} href={'#' + anchor(s.title)}>
+          <Link key={s.title} href={'#' + anchor(s.title)}>
             {s.title}
-          </a>
+          </Link>
         ))}
       </nav>
     </main>
@@ -387,11 +405,11 @@ export function Site({ path }: { path: string }) {
       <footer>
         <div className="wrap">
           <Brand />
-          <a href="/docs">Documentation</a>
-          <a href="/docs/installation">Installation</a>
-          <a href="/docs/troubleshooting">Troubleshooting</a>
-          <a href="https://github.com/divy-dawda/FaultLens">GitHub</a>
-          <a href="/app">Sign in</a>
+          <Link href="/docs">Documentation</Link>
+          <Link href="/docs/installation">Installation</Link>
+          <Link href="/docs/troubleshooting">Troubleshooting</Link>
+          {!standalone && <Link href={repository}>GitHub</Link>}
+          <Link href="/app">{standalone ? 'GitHub' : 'Sign in'}</Link>
         </div>
       </footer>
     </>
