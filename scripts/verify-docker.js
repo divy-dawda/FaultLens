@@ -31,7 +31,12 @@ function compose(...args) {
     'docker',
     ['compose', '-p', project, '-f', 'compose.production.yaml', '-f', '-', ...args],
     {
-      env: { ...process.env, FAULTLENS_DOMAIN: 'localhost', FAULTLENS_SIGNUP_CODE: code },
+      env: {
+        ...process.env,
+        FAULTLENS_DOMAIN: 'localhost',
+        FAULTLENS_SIGNUP_CODE: code,
+        FAULTLENS_REGISTRATION: railway ? 'open' : 'invite',
+      },
       input: overlay,
       encoding: 'utf8',
       windowsHide: true,
@@ -106,14 +111,14 @@ try {
     }
     await delay(500)
   }
-  assert.equal((await api('/api/workspace')).body.registrationCodeRequired, true)
+  assert.equal((await api('/api/workspace')).body.registrationCodeRequired, !railway)
   if (railway) {
     assert.match(compose('exec', '-T', 'faultlens', 'cat', '/proc/1/status'), /^Uid:\s+1000\s+1000/m)
     console.log('Verified Railway startup drops privileges to the node user')
   }
   const account = { email: 'verify@example.invalid', password: randomBytes(24).toString('hex') }
-  await api('/api/signup', account, {}, 403)
-  const signup = await api('/api/signup', { ...account, code })
+  if (!railway) await api('/api/signup', account, {}, 403)
+  const signup = await api('/api/signup', railway ? account : { ...account, code })
   assert.ok(signup.cookie?.includes('; Secure'))
   const cookie = signup.cookie.split(';')[0]
   const { body: app } = await api('/api/projects', { name: 'Docker check' }, { cookie }, 201)

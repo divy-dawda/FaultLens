@@ -13,10 +13,9 @@ import { BasicTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-tra
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 
-test(
-  'account sessions, private projects, key lifecycle, telemetry and logout',
-  { timeout: 35000 },
-  async (t) => {
+for (const open of [true, false]) {
+  const mode = open ? 'Open' : 'Invite'
+  test(mode + ' signup, project isolation and ingestion', { timeout: 35000 }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'faultlens-auth-'))
     const file = join(dir, 'test.sqlite')
     const db = new Database(file)
@@ -38,6 +37,7 @@ test(
         FAULTLENS_DB: file,
         FAULTLENS_ORIGIN: 'https://faultlens.example.com',
         FAULTLENS_SIGNUP_CODE: code,
+        FAULTLENS_REGISTRATION: open ? 'open' : 'invite',
         FAULTLENS_PRODUCTION: 'true',
       },
     })
@@ -73,13 +73,15 @@ test(
     const credentials = {
       email: 'test@example.invalid',
       password: randomBytes(24).toString('hex'),
-      code,
+      ...(open ? {} : { code }),
     }
     const guest = await request('/api/workspace')
-    assert.equal(guest.registrationCodeRequired, true)
+    assert.equal(guest.registrationCodeRequired, !open)
     assert.equal(JSON.stringify(guest).includes(code), false)
-    await request('/api/signup', { ...credentials, code: undefined }, '', '', 403)
-    await request('/api/signup', { ...credentials, code: 'incorrect' }, '', '', 403)
+    if (!open) {
+      await request('/api/signup', { ...credentials, code: undefined }, '', '', 403)
+      await request('/api/signup', { ...credentials, code: 'incorrect' }, '', '', 403)
+    }
     await request('/api/projects', { name: 'A' }, '', '', 401)
     await request('/api/fault', { fault: 'none' }, '', '', 401)
     const one = await request('/api/signup', credentials)
@@ -92,6 +94,9 @@ test(
     await request('/api/projects', { name: 'checkout' }, one.cookie, '', 409)
     assert.deepEqual((await request('/api/workspace', null, two.cookie)).projects, [])
     await request('/api/projects/' + a.id + '/keys', {}, two.cookie, '', 404)
+    await request('/api/projects/' + a.id + '/keys/' + a.keyId + '/revoke', {}, two.cookie, '', 404)
+    const other = await request('/api/projects', { name: 'Checkout' }, two.cookie, '', 201)
+    assert.notEqual(a.id, other.id)
     await assert.rejects(once(live(two, a.id), 'open'), /401/)
     const data = {
       resourceSpans: [
@@ -119,6 +124,11 @@ test(
     const workspace = await request('/api/workspace', null, one.cookie)
     assert.equal(workspace.projects.find((p) => p.id === a.id).count, 1)
     assert.equal(workspace.projects.find((p) => p.id === b.id).count, 0)
+    const isolated = await request('/api/workspace', null, two.cookie)
+    assert.deepEqual(
+      isolated.projects.map((p) => [p.id, p.count]),
+      [[other.id, 0]],
+    )
     assert.ok(!JSON.stringify(workspace).includes(a.token))
     data.resourceSpans[0].resource.attributes[0].value.stringValue = 'sample-gateway'
     data.resourceSpans[0].scopeSpans[0].spans[0].name = 'FaultLens connection test'
@@ -160,6 +170,23 @@ test(
     })
     assert.equal(again.projects.length, 2)
     assert.notEqual(again.cookie, one.cookie)
+    if (open) {
+      for (let i = 0; i < 4; i++) {
+        await request('/api/projects', { name: 'Test ' + i }, two.cookie, '', 201)
+        await request('/api/projects/' + other.id + '/keys', {}, two.cookie, '', 201)
+      }
+      await request('/api/projects', { name: 'Overflow' }, two.cookie, '', 409)
+      await request('/api/projects/' + other.id + '/keys', {}, two.cookie, '', 409)
+      const scope = data.resourceSpans[0].scopeSpans[0]
+      const span = scope.spans[0]
+      scope.spans = Array(1001).fill(span)
+      await request('/v1/traces', data, '', other.token, 429)
+      scope.spans = [span]
+      await request('/v1/traces', data, '', next.token)
+      await request('/api/signup', credentials, '', '', 409)
+      await request('/api/signup', credentials, '', '', 409)
+      await request('/api/signup', credentials, '', '', 429)
+    }
     const stored = new Database(file)
     try {
       const account = stored.db.prepare('SELECT password_hash FROM users WHERE id=?').get(one.user.id)
@@ -173,5 +200,5 @@ test(
     } finally {
       stored.close()
     }
-  },
-)
+  })
+}

@@ -14,7 +14,7 @@ export const guides: Guide[] = [
       },
       {
         title: 'Create your account',
-        text: 'On a running FaultLens server, select Get started and use a unique password of at least 12 characters. If registration requires a code, ask the person who runs your installation. Accounts stay on that server. Email verification and password recovery are unavailable.',
+        text: 'Select Get started, enter your email and choose a unique password of at least 12 characters. Select Create account to open Projects. Public registration needs no code. On invite-only servers, ask the operator for a registration code. Save your password securely because email verification and password recovery are unavailable.',
       },
       {
         title: 'Set up a private project',
@@ -230,10 +230,10 @@ await provider.shutdown()`,
       },
       {
         title: 'Configure access',
-        text: 'Copy .env.example to .env and fill in both settings. Use a hostname without a scheme or path. Generate a registration code with openssl rand -hex 32. Give the code only to developers who may register.',
+        text: 'Copy .env.example to .env and use a hostname without a scheme or path. Set FAULTLENS_REGISTRATION to open for public signup. For invite-only access, keep the default invite setting and generate a private FAULTLENS_SIGNUP_CODE with openssl rand -hex 32.',
         language: '.env',
-        code: 'FAULTLENS_DOMAIN=faultlens.example.com\nFAULTLENS_SIGNUP_CODE=REPLACE_ME',
-        note: 'Production Compose requires a domain and a 64-character hexadecimal code. Existing users can sign in without the code. Keep .env out of Git.',
+        code: 'FAULTLENS_DOMAIN=faultlens.example.com\nFAULTLENS_REGISTRATION=open',
+        note: 'Switching registration modes leaves existing accounts and projects intact. Keep .env out of Git.',
       },
       {
         title: 'Build and launch',
@@ -243,13 +243,13 @@ await provider.shutdown()`,
       },
       {
         title: 'Verify the deployment',
-        text: 'Replace the hostname below. Register with the code, create a project and send a test trace. Verify the map updates. Restart the application container and confirm that the project is still present.',
+        text: 'Replace the hostname below. Register, create a project and send a test trace. Verify the map updates. Restart the application container and confirm that the project is still present.',
         language: 'Shell',
         code: 'curl -fsS https://faultlens.example.com/api/health\ndocker compose -f compose.production.yaml logs --tail 50 faultlens',
       },
       {
         title: 'Plan for limits',
-        text: 'Use one app replica with persistent local storage. The demo store is shared by signed-in users. Review access, disk capacity and telemetry content before collecting real data. Email recovery, tenant quotas and automatic secret redaction are unavailable.',
+        text: 'Use one app replica with persistent storage. Production servers with open registration allow five projects per account and five active keys per project. Each minute the receiver accepts up to 1,000 spans per project and 3,000 across all private projects. Reduce sampling or batch size if you receive HTTP 429. Remove secrets from traces before sending them.',
       },
     ],
   },

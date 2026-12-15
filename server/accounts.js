@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
+import { isIP } from 'node:net'
 
 const derive = promisify(scrypt)
 const random = () => randomBytes(32).toString('base64url')
@@ -16,8 +17,11 @@ export class ApiError extends Error {
 
 export class Accounts {
   attempts = new Map()
-  constructor(database, origin, signupCode) {
+  activeHashes = 0
+  constructor(database, origin, { signupCode, publicSignup, railway }) {
     this.signupCode = signupCode
+    this.publicSignup = publicSignup
+    this.railway = railway
     this.database = database
     this.db = database.db
     this.secure = origin.startsWith('https://')
@@ -79,11 +83,16 @@ export class Accounts {
   }
 
   async authenticate(req, res, input, signup) {
-    const ip = req.socket.remoteAddress
+    const forwarded = req.headers['x-real-ip']
+    const ip = this.railway && isIP(forwarded) ? forwarded : req.socket.remoteAddress
     const now = Date.now()
     for (const [k, a] of this.attempts) if (a.until <= now) this.attempts.delete(k)
-    const attempts = this.attempts.get(ip) || { count: 0, until: now + 60000 }
+    const attempts = this.attempts.get(ip) || { count: 0, signups: 0, until: now + 60000 }
     if (attempts.count >= 12) throw new ApiError(429, 'Too many attempts. Try again in one minute.')
+    if (this.publicSignup && signup && attempts.signups >= 5)
+      throw new ApiError(429, 'Too many registrations. Try again in one minute.')
+    if (this.publicSignup && this.activeHashes >= 3)
+      throw new ApiError(429, 'Sign-in is busy. Try again in one minute.')
     attempts.count++
     this.attempts.set(ip, attempts)
     if (signup && this.signupCode) {
@@ -99,7 +108,14 @@ export class Accounts {
       throw new ApiError(400, 'Use a password with 12 to 256 characters.')
     const existing = this.db.prepare('SELECT * FROM users WHERE email=?').get(email)
     const salt = existing?.salt || random()
-    const hash = await derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
+    let hash
+    if (signup) attempts.signups++
+    this.activeHashes++
+    try {
+      hash = await derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
+    } finally {
+      this.activeHashes--
+    }
     const owner = existing?.id || randomUUID()
     const token = random()
     this.database.transaction(() => {
@@ -147,6 +163,11 @@ export class Accounts {
       throw new ApiError(400, 'Choose a unique project name between 1 and 60 characters.')
     let key
     this.database.transaction(() => {
+      if (
+        this.publicSignup &&
+        this.db.prepare('SELECT count(*) AS n FROM projects WHERE owner=?').get(user.id).n >= 5
+      )
+        throw new ApiError(409, 'This server allows five projects per account.')
       const created = this.db
         .prepare('INSERT OR IGNORE INTO projects VALUES(?,?,?,?)')
         .run(id, user.id, name.trim(), Date.now())
@@ -157,6 +178,11 @@ export class Accounts {
   }
   issue(user, project) {
     if (project === 'demo' || !this.owns(user, project)) throw new ApiError(404, 'Project not found.')
+    if (
+      this.publicSignup &&
+      this.db.prepare('SELECT count(*) AS n FROM ingest_keys WHERE project=?').get(project).n >= 5
+    )
+      throw new ApiError(409, 'This project has five active keys. Revoke a key before creating another.')
     const token = 'fl_' + random()
     const keyId = randomUUID()
     this.db

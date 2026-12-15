@@ -34,11 +34,19 @@ npm run smoke -- http://localhost:4174
 
 GitHub Pages publishes the landing page, browser demo and guides. The static build has no database access. To link it to a running workspace, set the Actions repository variable `FAULTLENS_WORKSPACE_URL` to the verified HTTPS origin without a trailing slash and rerun **Public website**. The default static build links to self-hosting instructions.
 
+### Registration
+
+To let anyone sign up, set `FAULTLENS_REGISTRATION=open` on the server and redeploy. Share `/app?signup=1` on your HTTPS domain. New users go directly to **Projects**. Only the signed-in owner can view a private project through the app. The demo store is shared.
+
+Production defaults to `invite`. Generate a private `FAULTLENS_SIGNUP_CODE` with `openssl rand -hex 32` for this mode. Open mode ignores any existing code. Switching modes keeps existing accounts, sessions, projects and keys. Local development defaults to open unless a code is configured.
+
+Public production servers limit each account to five projects and each project to five active keys. Each minute, up to five signup attempts that reach password hashing are allowed per client address. Private ingestion allows 1,000 spans per project and 3,000 total per minute. For HTTP 429, follow `Retry-After` and reduce sampling or batch size. These in-memory limits reset on restart. Monitor hosting usage and available storage.
+
 ### Railway with persistent storage
 
 1. Use one service on a [free workspace](https://docs.railway.com/pricing/free-plan). Select the repository's Dockerfile and attach a volume at `/app/data`. Keep a single replica. Generate the Railway public domain with target port 4173.
-2. Set `PORT=4173`, `RAILWAY_RUN_UID=0` and a private `FAULTLENS_SIGNUP_CODE` generated with `openssl rand -hex 32`. Keep the code in Railway service variables. Railway mounts the volume as root. The server sets directory ownership, drops privileges to the node user and then opens SQLite. Startup requires the volume, a valid registration code and an HTTPS domain.
-3. Deploy and check `/api/health`. Run `npm run smoke -- https://YOUR_HOST` from a checkout. Test registration, ingestion and replay, then check that the project persists after redeploying. The registration code is for trusted users only.
+2. Set `PORT=4173`, `RAILWAY_RUN_UID=0` and choose a registration mode as described above. Keep any invite code in Railway service variables. Railway mounts the volume as root. The server sets directory ownership, drops privileges to the node user and then opens SQLite. Startup requires the volume and an HTTPS domain.
+3. Deploy and check `/api/health`. Run `npm run smoke -- https://YOUR_HOST` from a checkout, adding `--open` for public signup. Test registration, ingestion and replay, then check that the project persists after redeploying.
 
 Idle free services can sleep and usage limits can pause the service. Keep an eye on disk space and take backups off the volume. On Railway the demo generates new requests only while a client is viewing the demo store. Private project ingestion works independently. To rehearse the Railway startup and volume checks locally run `npm run verify:docker -- --railway`.
 
@@ -47,7 +55,7 @@ Idle free services can sleep and usage limits can pause the service. Keep an eye
 Use one Linux host with Docker Engine, the Compose plugin and persistent storage. Keep the default local Compose setup and the development server on loopback. Production uses a separate Compose project and starts with an empty volume. Running it will not upload your local data.
 
 1. Point a DNS hostname to the host and allow TCP ports 80 and 443. Copy the source tree without `data/`, local secrets or build output.
-2. Copy `.env.example` to `.env` with permissions restricted to the operator. Set `FAULTLENS_DOMAIN` to the lowercase hostname alone. Generate a random registration code with `openssl rand -hex 32` and put the 64 hex characters in `FAULTLENS_SIGNUP_CODE`. Keep secrets out of version control and shared terminal output.
+2. Copy `.env.example` to `.env` with permissions restricted to the operator. Set `FAULTLENS_DOMAIN` to the lowercase hostname alone. Choose a registration mode as described above. Keep secrets out of version control and shared terminal output.
 3. Run the following from the source directory.
 
 ```sh
@@ -63,9 +71,9 @@ Only Caddy publishes ports. It manages [automatic HTTPS](https://caddyserver.com
 
 Run `npm run verify:docker` with Docker and a recent Compose plugin installed. It builds a disposable deployment on a random loopback port, trusts its local Caddy certificate only for the test, and checks sign-up, OTLP ingestion, secure WebSockets, backups and persistence across container replacement. It removes the temporary project and its volumes afterward. Public DNS and certificate issuance still need verification on the host.
 
-- Check `https://YOUR_HOST/api/health` for HTTP 200 and `{"ready":true}`. From a machine with the source and Node installed, run `npm run smoke -- https://YOUR_HOST` with the actual hostname. This checks the public pages, sitemap, assets, account gate configuration and private file exclusions without signing in.
-- Try the public demo and docs in a private window. Confirm registration requires a code. Register, create a private project, send a test trace and confirm live updates. Restart the app container and verify the project persists.
-- Give the registration code only to trusted users. To rotate it, change `.env` and run `docker compose -f compose.production.yaml up -d`. Rotation leaves existing accounts and sessions intact.
+- Check `https://YOUR_HOST/api/health` for HTTP 200 and `{"ready":true}`. From a machine with the source and Node installed, run `npm run smoke -- https://YOUR_HOST` with the actual hostname and append `--open` for public registration. This checks the public pages, sitemap, assets, account gate configuration and private file exclusions without signing in.
+- Try the public demo and docs in a private window. Confirm the registration form matches the selected mode. Register, create a private project, send a test trace and confirm live updates. Restart the app container and verify the project persists.
+- In invite mode, give the registration code only to trusted users. To rotate it, change `.env` and run `docker compose -f compose.production.yaml up -d`. Rotation leaves existing accounts and sessions intact.
 - Check resource use, disk space and backups regularly. The built-in authentication limiter sees a shared client address behind Caddy. Apply per-client rate limits at your ingress before opening access to a wider audience.
 
 ### Back up and roll back
@@ -147,7 +155,7 @@ For an upgrade from a running in-memory 0.1 server, run `node scripts/import-mem
 
 ## Scope and limits
 
-- Designed for a trusted team. Default local registration is open to everyone who can reach the server. Production Compose requires a registration code. There is no email verification, password reset, tenant quota or automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
+- There is no email verification, password reset or automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
 - SQLite retains up to 30 minutes or 60,000 raw traces per source, with at most 128 spans per trace. The dashboard lists the newest 100. Active incidents and the last 60 resolved incidents per source retain their evidence and replay timelines.
 - The receiver supports a subset of OTLP JSON with a 4 MiB request limit. No protobuf, gRPC, or independent log or metric ingestion.
 - New traces stream over the dashboard WebSocket once per second. Pausing the UI leaves server collection running.

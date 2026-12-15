@@ -19,7 +19,7 @@ const sitemap = await check('/sitemap.xml')
 const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname)
 assert.deepEqual(new Set(paths), new Set(['/', ...routes]))
 if (base.startsWith('https://')) {
-  assert.equal(workspace.registrationCodeRequired, true)
+  assert.equal(workspace.registrationCodeRequired, !process.argv.includes('--open'))
   assert.ok(sitemap.includes('<loc>' + base + '/</loc>'))
 }
 const pages = [home]

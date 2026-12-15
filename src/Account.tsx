@@ -103,13 +103,7 @@ function Illustration() {
   )
 }
 
-function Login({
-  signedIn,
-  codeRequired,
-}: {
-  signedIn: (s: Session) => void
-  codeRequired?: boolean
-}) {
+function Login({ signedIn, codeRequired }: { signedIn: (s: Session) => void; codeRequired?: boolean }) {
   const [signup, mode] = useState(() => new URLSearchParams(location.search).has('signup')),
     [visible, show] = useState(false)
   const [busy, setBusy] = useState(false),
@@ -132,8 +126,7 @@ function Login({
             to its <span>source.</span>
           </h2>
           <p>
-            Follow a request across services, spot unusual delays and replay incidents as they
-            unfolded.
+            Follow a request across services, spot unusual delays and replay incidents as they unfolded.
           </p>
         </div>
         <div className="edition">
@@ -152,7 +145,10 @@ function Login({
               history.replaceState(
                 null,
                 '',
-                '/app' + (location.hash || (session.projects.length ? '#overview' : '#projects')),
+                '/app' +
+                  (signup
+                    ? '#projects'
+                    : location.hash || (session.projects.length ? '#overview' : '#projects')),
               )
               signedIn(session)
             } catch (err) {
@@ -169,7 +165,7 @@ function Login({
           <h1>{signup ? 'Create your account' : 'Welcome back'}</h1>
           <p>
             {signup
-              ? 'Set up your first project or explore the demo store.'
+              ? 'Create a private project and start monitoring your application.'
               : 'Sign in to your FaultLens workspace.'}
           </p>
           <label className="field">
@@ -211,7 +207,9 @@ function Login({
             </div>
           </label>
           {signup && (
-            <small>Use at least 12 characters. This account is local to this installation.</small>
+            <small>
+              Use at least 12 characters. Save your password securely. Password reset is unavailable.
+            </small>
           )}
           {signup && codeRequired && (
             <label className="field">
@@ -313,8 +311,7 @@ export function SessionGate({ children }: { children: (a: Account) => ReactNode 
         {error || 'Opening FaultLens…'}
       </div>
     )
-  if (!session.user)
-    return <Login signedIn={install} codeRequired={session.registrationCodeRequired} />
+  if (!session.user) return <Login signedIn={install} codeRequired={session.registrationCodeRequired} />
   return children({
     user: session.user,
     projects: session.projects,

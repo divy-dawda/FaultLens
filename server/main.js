@@ -15,17 +15,20 @@ const configuredOrigin =
   process.env.FAULTLENS_ORIGIN ||
   (railway && process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')
 const origin = new URL(configuredOrigin || 'http://127.0.0.1:' + port).origin
-const signupCode = process.env.FAULTLENS_SIGNUP_CODE
-if (signupCode && !/^[0-9a-f]{64}$/i.test(signupCode))
+const production = railway || process.env.FAULTLENS_PRODUCTION === 'true'
+const registration =
+  process.env.FAULTLENS_REGISTRATION ??
+  (production || process.env.FAULTLENS_SIGNUP_CODE ? 'invite' : 'open')
+if (!['open', 'invite'].includes(registration))
+  throw Error('FAULTLENS_REGISTRATION must be open or invite')
+const signupCode = registration === 'invite' ? process.env.FAULTLENS_SIGNUP_CODE : undefined
+if (registration === 'invite' && !/^[0-9a-f]{64}$/i.test(signupCode || ''))
   throw Error('FAULTLENS_SIGNUP_CODE must contain 64 hexadecimal characters')
 if (
-  (railway || process.env.FAULTLENS_PRODUCTION === 'true') &&
-  (!signupCode ||
-    !origin.startsWith('https://') ||
-    origin !== configuredOrigin ||
-    process.argv.includes('--dev'))
+  production &&
+  (!origin.startsWith('https://') || origin !== configuredOrigin || process.argv.includes('--dev'))
 )
-  throw Error('Production requires a registration code, an exact HTTPS origin and a production build')
+  throw Error('Production requires an exact HTTPS origin and a production build')
 if (railway) {
   if (
     process.env.RAILWAY_VOLUME_MOUNT_PATH !== '/app/data' ||
@@ -42,7 +45,24 @@ if (railway) {
 }
 const db = new Database()
 const origins = new Set([origin, 'http://127.0.0.1:' + port, 'http://localhost:' + port])
-const accounts = new Accounts(db, origin, signupCode)
+const publicSignup = production && registration === 'open'
+const accounts = new Accounts(db, origin, { signupCode, publicSignup, railway })
+const spanCounts = new Map()
+let spanWindowEnd = 0
+let totalSpans = 0
+function checkTraffic(project, count) {
+  const now = Date.now()
+  if (now >= spanWindowEnd) {
+    spanCounts.clear()
+    totalSpans = 0
+    spanWindowEnd = now + 60000
+  }
+  const next = (spanCounts.get(project) || 0) + count
+  if (next > 1000 || totalSpans + count > 3000)
+    throw new ApiError(429, 'Trace limit reached. Reduce your sample rate or batch size.')
+  spanCounts.set(project, next)
+  totalSpans += count
+}
 const internal = randomBytes(32).toString('hex')
 const stores = new Map()
 function store(id) {
@@ -148,6 +168,7 @@ const app = http.createServer(async (req, res) => {
         const project = path === '/demo/traces' ? 'demo' : accounts.destination(req)
         const payload = await body(req)
         const spans = decode(payload)
+        if (publicSignup && project !== 'demo') checkTraffic(project, spans.length)
         store(project).add(spans)
         return reply(200, {})
       }
@@ -240,6 +261,7 @@ const app = http.createServer(async (req, res) => {
     })
     res.end(content)
   } catch (err) {
+    if (err.status === 429) res.setHeader('Retry-After', '60')
     if (err instanceof ApiError) return reply(err.status, { error: err.message })
     if (err.code === 'ERR_SQLITE_ERROR') {
       console.error('Telemetry write failed', err.message)

@@ -7,7 +7,8 @@ services:
     environment:
       FAULTLENS_PRODUCTION: "true"
       FAULTLENS_ORIGIN: "https://${FAULTLENS_DOMAIN:?Set FAULTLENS_DOMAIN in .env}"
-      FAULTLENS_SIGNUP_CODE: "${FAULTLENS_SIGNUP_CODE:?Set FAULTLENS_SIGNUP_CODE in .env}"
+      FAULTLENS_REGISTRATION: "${FAULTLENS_REGISTRATION:-invite}"
+      FAULTLENS_SIGNUP_CODE: "${FAULTLENS_SIGNUP_CODE:-}"
     volumes:
       - faultlens-data:/app/data
 
