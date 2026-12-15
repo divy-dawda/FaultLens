@@ -31,6 +31,7 @@ type Session = {
   projects: Project[]
   updated?: number
   registrationCodeRequired?: boolean
+  emailVerification?: boolean
 }
 export type Account = {
   updated: number
@@ -103,14 +104,101 @@ function Illustration() {
   )
 }
 
-function Login({ signedIn, codeRequired }: { signedIn: (s: Session) => void; codeRequired?: boolean }) {
-  const [signup, mode] = useState(() => new URLSearchParams(location.search).has('signup')),
-    [visible, show] = useState(false)
-  const [busy, setBusy] = useState(false),
-    [error, fail] = useState('')
+type Mode = 'login' | 'signup' | 'reset'
+function Login({ signedIn, access }: { signedIn: (s: Session) => void; access: Session }) {
+  const [mode, setMode] = useState<Mode>(() =>
+    new URLSearchParams(location.search).has('signup') ? 'signup' : 'login',
+  )
+  const [email, setEmail] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [visible, show] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, fail] = useState('')
+  const [notice, setNotice] = useState('')
+  const [remaining, setRemaining] = useState(0)
+  const otp = useRef<HTMLInputElement>(null)
+  const passwordField = useRef<HTMLInputElement>(null)
+  const signup = mode === 'signup'
+  const login = mode === 'login'
+  const reset = mode === 'reset'
+  const firstStep = access.emailVerification && !login && !checking
+  const title = checking
+    ? reset
+      ? 'Reset your password'
+      : 'Verify your email'
+    : signup
+      ? 'Create your account'
+      : reset
+        ? 'Forgot your password?'
+        : 'Welcome back'
   useEffect(() => {
-    document.title = (signup ? 'Create account' : 'Sign in') + ' · FaultLens'
-  }, [signup])
+    document.title = title + ' · FaultLens'
+  }, [title])
+  useEffect(() => {
+    if (!remaining) return
+    const timer = setTimeout(() => setRemaining(remaining - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [remaining])
+  function switchMode(next: Mode) {
+    if (passwordField.current) passwordField.current.value = ''
+    setMode(next)
+    setChecking(false)
+    setRemaining(0)
+    fail('')
+    setNotice('')
+    show(false)
+    history.replaceState(null, '', '/app' + (next === 'signup' ? '?signup=1' : '') + location.hash)
+  }
+  function checkInbox() {
+    if (otp.current) {
+      otp.current.value = ''
+      otp.current.focus()
+    }
+    setChecking(true)
+    show(false)
+    setRemaining(60)
+  }
+  async function submit(form: HTMLFormElement, resend = false) {
+    if (busy || (resend && remaining)) return
+    const { password, code, otp } = Object.fromEntries(new FormData(form))
+    setBusy(true)
+    fail('')
+    setNotice('')
+    try {
+      if (!login && (firstStep || resend)) {
+        await api('email-code', { email, purpose: mode, code })
+        checkInbox()
+        return
+      }
+      if (reset) {
+        await api('reset-password', { email, password, otp })
+        switchMode('login')
+        setNotice('Password updated. Sign in with your new password.')
+        return
+      }
+      const result = await api<Session | { verificationRequired: true }>(mode, {
+        email,
+        password,
+        code,
+        otp: resend ? undefined : otp,
+      })
+      if ('verificationRequired' in result) {
+        checkInbox()
+        return
+      }
+      history.replaceState(
+        null,
+        '',
+        '/app' +
+          (signup ? '#projects' : location.hash || (result.projects.length ? '#overview' : '#projects')),
+      )
+      signedIn(result)
+    } catch (err) {
+      fail((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className="loginPage">
       <section className="pitch">
@@ -135,97 +223,145 @@ function Login({ signedIn, codeRequired }: { signedIn: (s: Session) => void; cod
       </section>
       <section className="loginPanel">
         <form
-          onSubmit={async (e) => {
+          key={mode}
+          onSubmit={(e) => {
             e.preventDefault()
-            const details = Object.fromEntries(new FormData(e.currentTarget))
-            setBusy(true)
-            fail('')
-            try {
-              const session = await api<Session>(signup ? 'signup' : 'login', details)
-              history.replaceState(
-                null,
-                '',
-                '/app' +
-                  (signup
-                    ? '#projects'
-                    : location.hash || (session.projects.length ? '#overview' : '#projects')),
-              )
-              signedIn(session)
-            } catch (err) {
-              fail((err as Error).message)
-            } finally {
-              setBusy(false)
-            }
+            void submit(e.currentTarget)
           }}
         >
           <a className="wordmark" href="/">
             <img src="/logo.svg" alt="" />
             FaultLens
           </a>
-          <h1>{signup ? 'Create your account' : 'Welcome back'}</h1>
+          <h1>{title}</h1>
           <p>
-            {signup
-              ? 'Create a private project and start monitoring your application.'
-              : 'Sign in to your FaultLens workspace.'}
+            {checking ? (
+              <>
+                {reset
+                  ? 'If this address is verified, a reset code will arrive at '
+                  : signup
+                    ? 'If this address is available, a verification code will arrive at '
+                    : 'To finish verifying your existing account, enter the code sent to '}
+                <strong>{email}</strong>. Codes expire in 10 minutes.
+              </>
+            ) : reset ? (
+              'Enter the verified email on your account to request a six-digit reset code.'
+            ) : signup ? (
+              firstStep ? (
+                'Verify your email, then choose a password to set up your private workspace.'
+              ) : (
+                'Create a private project and start monitoring your application.'
+              )
+            ) : (
+              'Sign in to your FaultLens workspace.'
+            )}
           </p>
-          <label className="field">
-            Email address
-            <div>
-              <Mail />
-              <input
-                type="email"
-                name="email"
-                autoComplete="username"
-                placeholder="you@company.com"
-                required
-                maxLength={254}
-              />
+          {notice && (
+            <div className="authNotice" role="status">
+              {notice}
             </div>
-          </label>
-          <label className="field">
-            Password
-            <div>
-              <LockKeyhole />
-              <input
-                key={String(signup)}
-                name="password"
-                type={visible ? 'text' : 'password'}
-                autoComplete={signup ? 'new-password' : 'current-password'}
-                minLength={12}
-                maxLength={256}
-                required
-                placeholder={signup ? 'At least 12 characters' : 'Enter your password'}
-              />
-              <button
-                type="button"
-                className="icon"
-                aria-label={visible ? 'Hide password' : 'Show password'}
-                onClick={() => show(!visible)}
-              >
-                {visible ? <EyeOff /> : <Eye />}
-              </button>
-            </div>
-          </label>
-          {signup && (
-            <small>
-              Use at least 12 characters. Save your password securely. Password reset is unavailable.
-            </small>
           )}
-          {signup && codeRequired && (
+          <div hidden={checking}>
             <label className="field">
-              Registration code
+              Email address
               <div>
-                <ShieldCheck />
+                <Mail />
                 <input
-                  type="password"
-                  name="code"
-                  placeholder="Ask your administrator for a code"
-                  autoComplete="off"
+                  type="email"
+                  name="email"
+                  autoComplete="username"
+                  placeholder="you@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  readOnly={busy || checking}
                   required
-                  maxLength={64}
+                  maxLength={254}
                 />
               </div>
             </label>
+            {signup && access.registrationCodeRequired && (
+              <label className="field">
+                Registration code
+                <div>
+                  <ShieldCheck />
+                  <input
+                    type="password"
+                    name="code"
+                    placeholder="Ask your administrator for a code"
+                    autoComplete="off"
+                    readOnly={busy || checking}
+                    required
+                    maxLength={64}
+                  />
+                </div>
+              </label>
+            )}
+          </div>
+          {checking && (
+            <label className="field">
+              {reset ? 'Reset code' : 'Verification code'}
+              <div>
+                <ShieldCheck />
+                <input
+                  ref={otp}
+                  name="otp"
+                  type="text"
+                  autoFocus
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  placeholder="000000"
+                  required
+                  readOnly={busy}
+                />
+              </div>
+            </label>
+          )}
+          {!firstStep && (
+            <div hidden={checking && login}>
+              <label className="field">
+                {reset ? 'New password' : 'Password'}
+                <div>
+                  <LockKeyhole />
+                  <input
+                    ref={passwordField}
+                    name="password"
+                    type={visible ? 'text' : 'password'}
+                    autoComplete={login ? 'current-password' : 'new-password'}
+                    minLength={12}
+                    maxLength={256}
+                    required
+                    readOnly={busy || (checking && login)}
+                    placeholder={login ? 'Enter your password' : 'At least 12 characters'}
+                  />
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={visible ? 'Hide password' : 'Show password'}
+                    onClick={() => show(!visible)}
+                  >
+                    {visible ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+              </label>
+              {!login && (
+                <small>
+                  Use a unique password of 12 to 256 characters.
+                  {!access.emailVerification && ' Password reset is unavailable on this server.'}
+                </small>
+              )}
+              {login && access.emailVerification && (
+                <button
+                  type="button"
+                  className="link forgot"
+                  disabled={busy}
+                  onClick={() => switchMode('reset')}
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
           )}
           {error && (
             <p className="bad" role="alert">
@@ -233,23 +369,50 @@ function Login({ signedIn, codeRequired }: { signedIn: (s: Session) => void; cod
             </p>
           )}
           <button className="primary wide" disabled={busy}>
-            {busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
+            {busy
+              ? 'Please wait…'
+              : firstStep
+                ? reset
+                  ? 'Send reset code'
+                  : 'Send verification code'
+                : reset
+                  ? 'Reset password'
+                  : signup
+                    ? 'Create account'
+                    : checking
+                      ? 'Verify and sign in'
+                      : 'Sign in'}
             <ArrowRight />
           </button>
+          {checking && (
+            <div className="alternate">
+              <button
+                type="button"
+                disabled={busy || remaining > 0}
+                className="link"
+                onClick={(e) => void submit(e.currentTarget.form!, true)}
+              >
+                {remaining ? 'Resend code in ' + remaining + 's' : 'Resend code'}
+              </button>
+              {!login && (
+                <>
+                  {' · '}
+                  <button type="button" className="link" disabled={busy} onClick={() => switchMode(mode)}>
+                    Change email
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <div className="alternate">
-            {signup ? 'Already registered?' : 'New to FaultLens?'}{' '}
+            {!reset && !checking && (signup ? 'Already registered? ' : 'New to FaultLens? ')}
             <button
               type="button"
               className="link"
               disabled={busy}
-              onClick={() => {
-                mode(!signup)
-                history.replaceState(null, '', '/app' + (signup ? '' : '?signup=1') + location.hash)
-                fail('')
-                show(false)
-              }}
+              onClick={() => switchMode(login && !checking ? 'signup' : 'login')}
             >
-              {signup ? 'Sign in' : 'Create account'}
+              {checking || reset ? 'Back to sign in' : signup ? 'Sign in' : 'Create account'}
             </button>
           </div>
           <div className="alternate">
@@ -269,7 +432,11 @@ export function SessionGate({ children }: { children: (a: Account) => ReactNode 
   const generation = useRef(0)
   const install = useCallback((state: Session) => {
     generation.current++
-    set((previous) => ({ registrationCodeRequired: previous?.registrationCodeRequired, ...state }))
+    set((previous) => ({
+      registrationCodeRequired: previous?.registrationCodeRequired,
+      emailVerification: previous?.emailVerification,
+      ...state,
+    }))
     fail('')
   }, [])
   const refresh = useCallback(async () => {
@@ -311,7 +478,7 @@ export function SessionGate({ children }: { children: (a: Account) => ReactNode 
         {error || 'Opening FaultLens…'}
       </div>
     )
-  if (!session.user) return <Login signedIn={install} codeRequired={session.registrationCodeRequired} />
+  if (!session.user) return <Login signedIn={install} access={session} />
   return children({
     user: session.user,
     projects: session.projects,

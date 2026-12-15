@@ -39,6 +39,8 @@ for (const open of [true, false]) {
         FAULTLENS_SIGNUP_CODE: code,
         FAULTLENS_REGISTRATION: open ? 'open' : 'invite',
         FAULTLENS_PRODUCTION: 'true',
+        BREVO_API_KEY: '',
+        FAULTLENS_EMAIL_FROM: '',
       },
     })
     t.after(async () => {

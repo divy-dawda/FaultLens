@@ -36,6 +36,8 @@ function compose(...args) {
         FAULTLENS_DOMAIN: 'localhost',
         FAULTLENS_SIGNUP_CODE: code,
         FAULTLENS_REGISTRATION: railway ? 'open' : 'invite',
+        BREVO_API_KEY: '',
+        FAULTLENS_EMAIL_FROM: '',
       },
       input: overlay,
       encoding: 'utf8',

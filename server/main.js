@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { Accounts, ApiError } from './accounts.js'
+import { brevoMailer, EmailCodes } from './email.js'
 import { readFile } from 'node:fs/promises'
 import { chownSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
@@ -46,7 +47,13 @@ if (railway) {
 const db = new Database()
 const origins = new Set([origin, 'http://127.0.0.1:' + port, 'http://localhost:' + port])
 const publicSignup = production && registration === 'open'
-const accounts = new Accounts(db, origin, { signupCode, publicSignup, railway })
+const mailer = brevoMailer(process.env, origin)
+if (!mailer && db.db.prepare("SELECT 1 FROM settings WHERE name='emailRequired'").get())
+  throw Error('Restore BREVO_API_KEY and FAULTLENS_EMAIL_FROM to enable verified registration')
+if (mailer) db.db.exec("INSERT OR IGNORE INTO settings VALUES('emailRequired','true')")
+const codes = mailer ? new EmailCodes(db.db, mailer) : null
+const accounts = new Accounts(db, origin, { signupCode, publicSignup, railway, codes })
+const access = { registrationCodeRequired: Boolean(signupCode), emailVerification: Boolean(codes) }
 const spanCounts = new Map()
 let spanWindowEnd = 0
 let totalSpans = 0
@@ -75,7 +82,7 @@ function workspace(user) {
   const now = Date.now()
   return {
     user,
-    registrationCodeRequired: Boolean(signupCode),
+    ...access,
     updated: now,
     projects: accounts.projects(user).map((p) => {
       const m = store(p.id)
@@ -152,12 +159,7 @@ const app = http.createServer(async (req, res) => {
     if (!probe && !allowed(req)) return reply(403, { error: 'Unrecognized host or origin' })
     if (path === '/api/workspace' && req.method === 'GET') {
       const user = accounts.session(accounts.sessionId(req))
-      return reply(
-        200,
-        user
-          ? workspace(user)
-          : { user: null, projects: [], registrationCodeRequired: Boolean(signupCode) },
-      )
+      return reply(200, user ? workspace(user) : { user: null, projects: [], ...access })
     }
     if (req.method === 'POST') {
       if (!req.headers['content-type']?.startsWith('application/json'))
@@ -173,8 +175,17 @@ const app = http.createServer(async (req, res) => {
         return reply(200, {})
       }
       const input = await body(req, 8192)
+      if (path === '/api/email-code') {
+        accounts.requestCode(req, input)
+        return reply(202, {})
+      }
+      if (path === '/api/reset-password') {
+        await accounts.resetPassword(req, input)
+        return reply(200, {})
+      }
       if (path === '/api/signup' || path === '/api/login') {
         const user = await accounts.authenticate(req, res, input, path === '/api/signup')
+        if (!user) return reply(202, { verificationRequired: true })
         return reply(200, workspace(user))
       }
       if (path === '/api/logout') {

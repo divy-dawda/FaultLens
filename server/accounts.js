@@ -18,7 +18,8 @@ export class ApiError extends Error {
 export class Accounts {
   attempts = new Map()
   activeHashes = 0
-  constructor(database, origin, { signupCode, publicSignup, railway }) {
+  constructor(database, origin, { signupCode, publicSignup, railway, codes }) {
+    this.codes = codes
     this.signupCode = signupCode
     this.publicSignup = publicSignup
     this.railway = railway
@@ -29,6 +30,9 @@ export class Accounts {
       PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS users(
         id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE,salt TEXT NOT NULL, password_hash TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS verified_emails(
+        owner TEXT PRIMARY KEY REFERENCES users(id), verified INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions(
         digest TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL
@@ -45,7 +49,12 @@ export class Accounts {
       CREATE INDEX IF NOT EXISTS project_keys ON ingest_keys(project);
     `)
     this.lookup = this.db.prepare(
-      'SELECT users.id,email,expires FROM sessions JOIN users ON owner=users.id WHERE digest=? AND expires>?',
+      'SELECT users.id,email,expires FROM sessions JOIN users ON sessions.owner=users.id ' +
+        (codes ? 'JOIN verified_emails ON verified_emails.owner=users.id ' : '') +
+        'WHERE digest=? AND expires>?',
+    )
+    this.findUser = this.db.prepare(
+      'SELECT users.*, verified FROM users LEFT JOIN verified_emails ON owner=users.id WHERE email=?',
     )
     this.findKey = this.db.prepare('SELECT project FROM ingest_keys WHERE digest=?')
   }
@@ -82,39 +91,110 @@ export class Accounts {
     this.cookie(res, '')
   }
 
-  async authenticate(req, res, input, signup) {
+  client(req) {
     const forwarded = req.headers['x-real-ip']
-    const ip = this.railway && isIP(forwarded) ? forwarded : req.socket.remoteAddress
+    return this.railway && isIP(forwarded) ? forwarded : req.socket.remoteAddress
+  }
+
+  throttle(req, signup) {
+    const ip = this.client(req)
     const now = Date.now()
     for (const [k, a] of this.attempts) if (a.until <= now) this.attempts.delete(k)
     const attempts = this.attempts.get(ip) || { count: 0, signups: 0, until: now + 60000 }
     if (attempts.count >= 12) throw new ApiError(429, 'Too many attempts. Try again in one minute.')
     if (this.publicSignup && signup && attempts.signups >= 5)
       throw new ApiError(429, 'Too many registrations. Try again in one minute.')
-    if (this.publicSignup && this.activeHashes >= 3)
+    if ((this.publicSignup || this.codes) && this.activeHashes >= 3)
       throw new ApiError(429, 'Sign-in is busy. Try again in one minute.')
     attempts.count++
     this.attempts.set(ip, attempts)
+    return attempts
+  }
+
+  address(input, signup) {
     if (signup && this.signupCode) {
       const supplied = typeof input?.code === 'string' ? input.code : ''
       if (!timingSafeEqual(Buffer.from(digest(supplied)), Buffer.from(digest(this.signupCode))))
         throw new ApiError(403, 'Enter a valid registration code from your administrator.')
     }
     const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : ''
-    const password = input?.password
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || /[\x00-\x1f\x7f]/.test(email))
       throw new ApiError(400, 'Enter a valid email address.')
+    return email
+  }
+
+  requestCode(req, input) {
+    if (!this.codes) throw new ApiError(503, 'Email delivery is not configured.')
+    const purpose = input?.purpose
+    if (purpose !== 'signup' && purpose !== 'reset') throw new ApiError(400, 'Invalid code request.')
+    const attempts = this.throttle(req, false)
+    const email = this.address(input, purpose === 'signup')
+    const user = this.findUser.get(email)
+    this.codes.request(this.client(req), email, purpose, purpose === 'signup' ? !user : !!user?.verified)
+    attempts.count--
+  }
+
+  validatePassword(password) {
     if (typeof password !== 'string' || password.length < 12 || password.length > 256)
       throw new ApiError(400, 'Use a password with 12 to 256 characters.')
-    const existing = this.db.prepare('SELECT * FROM users WHERE email=?').get(email)
-    const salt = existing?.salt || random()
-    let hash
-    if (signup) attempts.signups++
+  }
+
+  async hashPassword(password, salt) {
     this.activeHashes++
     try {
-      hash = await derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
+      return await derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
     } finally {
       this.activeHashes--
+    }
+  }
+
+  async resetPassword(req, input) {
+    if (!this.codes) throw new ApiError(503, 'Email delivery is not configured.')
+    const attempts = this.throttle(req, false)
+    const email = this.address(input, false)
+    this.validatePassword(input.password)
+    this.codes.consume(email, 'reset', input.otp)
+    const user = this.findUser.get(email)
+    if (!user?.verified) throw new ApiError(400, 'Invalid or expired code.')
+    const salt = random()
+    const hash = await this.hashPassword(input.password, salt)
+    this.database.transaction(() => {
+      this.db
+        .prepare('UPDATE users SET salt=?,password_hash=? WHERE id=?')
+        .run(salt, hash.toString('hex'), user.id)
+      this.db.prepare('DELETE FROM sessions WHERE owner=?').run(user.id)
+    })
+    attempts.count--
+  }
+
+  async authenticate(req, res, input, signup) {
+    const now = Date.now()
+    const attempts = this.throttle(req, signup)
+    const email = this.address(input, signup)
+    this.validatePassword(input.password)
+    if (signup) {
+      this.codes?.consume(email, 'signup', input.otp)
+      attempts.signups++
+    }
+    const existing = this.findUser.get(email)
+    const salt = existing?.salt || random()
+    const hash = await this.hashPassword(input.password, salt)
+    if (!signup) {
+      // A concurrent reset may have changed the password during scrypt.
+      if (
+        !existing ||
+        !timingSafeEqual(hash, Buffer.from(existing.password_hash, 'hex')) ||
+        this.findUser.get(email)?.salt !== salt
+      )
+        throw new ApiError(401, 'Email or password is incorrect.')
+      if (this.codes && !existing.verified) {
+        if (input.otp === undefined) {
+          this.codes.request(this.client(req), email, 'verify', true)
+          attempts.count--
+          return null
+        }
+        this.codes.consume(email, 'verify', input.otp)
+      }
     }
     const owner = existing?.id || randomUUID()
     const token = random()
@@ -124,8 +204,10 @@ export class Accounts {
           .prepare('INSERT OR IGNORE INTO users VALUES(?,?,?,?)')
           .run(owner, email, salt, hash.toString('hex'))
         if (!inserted.changes) throw new ApiError(409, 'Could not create this account. Try signing in.')
-      } else if (!existing || !timingSafeEqual(hash, Buffer.from(existing.password_hash, 'hex'))) {
-        throw new ApiError(401, 'Email or password is incorrect.')
+      }
+      if (this.codes && !existing?.verified) {
+        this.db.prepare('INSERT INTO verified_emails VALUES(?,?)').run(owner, now)
+        this.db.prepare('DELETE FROM sessions WHERE owner=?').run(owner)
       }
       this.db.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(this.sessionId(req), now)
       this.db

@@ -9,6 +9,8 @@ services:
       FAULTLENS_ORIGIN: "https://${FAULTLENS_DOMAIN:?Set FAULTLENS_DOMAIN in .env}"
       FAULTLENS_REGISTRATION: "${FAULTLENS_REGISTRATION:-invite}"
       FAULTLENS_SIGNUP_CODE: "${FAULTLENS_SIGNUP_CODE:-}"
+      BREVO_API_KEY: "${BREVO_API_KEY:-}"
+      FAULTLENS_EMAIL_FROM: "${FAULTLENS_EMAIL_FROM:-}"
     volumes:
       - faultlens-data:/app/data
 

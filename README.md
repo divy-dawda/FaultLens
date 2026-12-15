@@ -42,6 +42,23 @@ Production defaults to `invite`. Generate a private `FAULTLENS_SIGNUP_CODE` with
 
 Public production servers limit each account to five projects and each project to five active keys. Each minute, up to five signup attempts that reach password hashing are allowed per client address. Private ingestion allows 1,000 spans per project and 3,000 total per minute. For HTTP 429, follow `Retry-After` and reduce sampling or batch size. These in-memory limits reset on restart. Monitor hosting usage and available storage.
 
+### Email verification and password recovery
+
+For verified signup, configure a [Brevo Free](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans) account with transactional sending enabled. [Verify a sender](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) and create a dedicated API key. Check deliverability before relying on a free mailbox as your sender. Brevo may rewrite the sender domain.
+
+Set both variables together under Railway **FaultLens → Variables**, or in the production Compose `.env` file. Deploy once after adding both.
+
+- `BREVO_API_KEY` is a private Brevo API key. Keep it out of Git, client builds, screenshots and chat.
+- `FAULTLENS_EMAIL_FROM` is the verified sender address.
+
+FaultLens uses the [HTTPS API](https://developers.brevo.com/docs/send-a-transactional-email). The provider receives the recipient address and code. Check `/api/workspace` for `"emailVerification":true`, then test signup and password reset with a mailbox you control. Check Brevo's transactional logs and spam folder if delivery fails. No codes are returned by FaultLens or printed to its logs.
+
+New accounts require a six-digit email code before creation. Existing users must sign in with their password and verify once before using recovery. Their old sessions stop working. An unverified address alone cannot claim an existing project. Password resets invalidate all account sessions and preserve projects and ingestion keys.
+
+Codes expire in ten minutes, after five incorrect attempts, on use, on resend or on server restart. Resends require a 60-second wait. Each address can request five codes per purpose per hour. A client address may request ten codes per ten minutes. The database limits delivery attempts to 250 per rolling 24 hours across restarts. This budget is local to one installation. Keep the provider on its free plan and account for any other senders using its quota.
+
+Fresh installations without either variable retain password-only signup and have no email recovery. After enabling email, restore both variables with any database backup. The server refuses to start with partial settings or if email configuration disappears after activation. Store credentials separately from database backups.
+
 ### Railway with persistent storage
 
 1. Use one service on a [free workspace](https://docs.railway.com/pricing/free-plan). Select the repository's Dockerfile and attach a volume at `/app/data`. Keep a single replica. Generate the Railway public domain with target port 4173.
@@ -89,7 +106,7 @@ The script takes an SQLite snapshot and runs a consistency check. Keep encrypted
 
 ## Accounts and projects
 
-1. Choose **Get started** on the homepage. Use an email address and a unique password of 12–256 characters. Registration is local to this installation. There is no preconfigured account, email delivery, verification or password recovery.
+1. Choose **Get started** on the homepage. Use an email address and a unique password of 12–256 characters. Registration is local to this installation. When prompted, enter the code sent to your email. Use **Forgot password?** to reset a verified account.
 2. Select **Create project** and name the application or environment. Save the ingestion key while the connection guide is open. You can also explore **Demo store**, a shared sandbox available to every signed-in account.
 3. Choose **Environment**, **Node.js** or **Collector** for a ready-to-copy example. **Send test trace** submits a two-service sample through the project endpoint. The guide distinguishes that sample from a trace sent by an application.
 4. Click **Open dashboard**. The service map should show `sample-gateway` and `sample-api` after the test. The test counts toward project traffic until it leaves the observation window.
@@ -155,7 +172,7 @@ For an upgrade from a running in-memory 0.1 server, run `node scripts/import-mem
 
 ## Scope and limits
 
-- There is no email verification, password reset or automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
+- Email verification and password recovery require a configured mail provider. There is no automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
 - SQLite retains up to 30 minutes or 60,000 raw traces per source, with at most 128 spans per trace. The dashboard lists the newest 100. Active incidents and the last 60 resolved incidents per source retain their evidence and replay timelines.
 - The receiver supports a subset of OTLP JSON with a 4 MiB request limit. No protobuf, gRPC, or independent log or metric ingestion.
 - New traces stream over the dashboard WebSocket once per second. Pausing the UI leaves server collection running.

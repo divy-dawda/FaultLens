@@ -14,7 +14,12 @@ export const guides: Guide[] = [
       },
       {
         title: 'Create your account',
-        text: 'Select Get started, enter your email and choose a unique password of at least 12 characters. Select Create account to open Projects. Public registration needs no code. On invite-only servers, ask the operator for a registration code. Save your password securely because email verification and password recovery are unavailable.',
+        text: 'Select Get started and enter your email. If prompted, select Send verification code and enter the six digits from your inbox within ten minutes. Choose a unique password of at least 12 characters and select Create account to open Projects. Invite-only servers also require a registration code from the operator.',
+      },
+      {
+        title: 'Recover your password',
+        text: 'On servers with email enabled, choose Forgot password? on the sign-in page. Request a reset code for your verified address. Enter the latest code, choose a new password and sign in again. This signs out your other sessions and keeps projects and ingestion keys intact.',
+        note: 'If you registered before email verification was enabled, sign in with your existing password and verify your email once to enable recovery. Check spam and wait a minute before requesting another code.',
       },
       {
         title: 'Set up a private project',
@@ -234,6 +239,10 @@ await provider.shutdown()`,
         language: '.env',
         code: 'FAULTLENS_DOMAIN=faultlens.example.com\nFAULTLENS_REGISTRATION=open',
         note: 'Switching registration modes leaves existing accounts and projects intact. Keep .env out of Git.',
+      },
+      {
+        title: 'Enable email verification and recovery',
+        text: 'Verify a sender with Brevo and configure BREVO_API_KEY and FAULTLENS_EMAIL_FROM together on the server. Keep both settings private. After activation, the server requires these settings on every restart. Test delivery to an inbox you control. FaultLens limits delivery attempts to 250 per rolling 24 hours.',
       },
       {
         title: 'Build and launch',
