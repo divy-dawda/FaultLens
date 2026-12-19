@@ -91,6 +91,43 @@ export class Accounts {
     this.cookie(res, '')
   }
 
+  async deleteAccount(req, res, input) {
+    const user = this.require(req)
+    const attempts = this.throttle(req, false)
+    if (
+      typeof input?.confirmEmail !== 'string' ||
+      input.confirmEmail.trim().toLowerCase() !== user.email
+    )
+      throw new ApiError(400, 'Enter your signed-in email address to confirm deletion.')
+    this.validatePassword(input.password)
+    const current = this.findUser.get(user.email)
+    const hash = await this.hashPassword(input.password, current.salt)
+    if (!timingSafeEqual(hash, Buffer.from(current.password_hash, 'hex')))
+      throw new ApiError(403, 'Current password is incorrect.')
+
+    // Use only the session owner. Logout or a password reset during scrypt cancels deletion.
+    const projects = []
+    this.database.transaction(() => {
+      if (this.require(req).id !== user.id || this.findUser.get(user.email)?.salt !== current.salt)
+        throw new ApiError(401, 'Sign in again to continue.')
+      for (const row of this.db.prepare('SELECT id FROM projects WHERE owner=?').all(user.id)) {
+        projects.push(row.id)
+        this.db.prepare('DELETE FROM traces WHERE source=?').run(row.id)
+        this.db.prepare('DELETE FROM incidents WHERE source=?').run(row.id)
+        this.db.prepare('DELETE FROM detector WHERE source=?').run(row.id)
+        this.db.prepare('DELETE FROM ingest_keys WHERE project=?').run(row.id)
+      }
+      this.db.prepare('DELETE FROM projects WHERE owner=?').run(user.id)
+      this.db.prepare('DELETE FROM sessions WHERE owner=?').run(user.id)
+      this.db.prepare('DELETE FROM verified_emails WHERE owner=?').run(user.id)
+      this.db.prepare('DELETE FROM users WHERE id=?').run(user.id)
+    })
+    this.codes?.forget(user.email)
+    attempts.count--
+    this.cookie(res, '')
+    return { owner: user.id, projects }
+  }
+
   client(req) {
     const forwarded = req.headers['x-real-ip']
     return this.railway && isIP(forwarded) ? forwarded : req.socket.remoteAddress

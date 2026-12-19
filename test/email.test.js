@@ -56,6 +56,63 @@ test('verified signup, recovery and session revocation preserve private projects
   assert.equal(accounts.projects(again)[0].id, project.id)
 })
 
+test('deletion rolls back on failure, then clears private history and pending codes', async (t) => {
+  const { db, accounts, codes, inbox, res } = fixture(t)
+  const password = randomBytes(24).toString('hex')
+  accounts.requestCode(req, { email, purpose: 'signup' })
+  const user = await accounts.authenticate(req, res, { email, password, otp: inbox[0].otp }, true)
+  const signed = { ...req, headers: { cookie: res.cookie } }
+  const project = accounts.create(user, 'Checkout')
+  for (const id of [project.id, 'demo']) {
+    db.saveTrace.run(id, 'trace', Date.now(), 1, '{}')
+    db.saveIncident.run(id, 'incident', Date.now(), '{}')
+    db.saveDetector.run(id, '{}')
+  }
+  accounts.requestCode(req, { email, purpose: 'reset' })
+  const confirm = { confirmEmail: email, password }
+  db.db.exec(
+    "CREATE TRIGGER prevent_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'stop'); END",
+  )
+  await assert.rejects(accounts.deleteAccount(signed, res, confirm), /stop/)
+  assert.equal(accounts.require(signed).id, user.id)
+  assert.equal(accounts.projects(user).length, 1)
+  assert.equal(accounts.destination({ headers: { 'x-faultlens-key': project.token } }), project.id)
+  assert.ok(codes.challenges.has('reset:' + email))
+  db.db.exec('DROP TRIGGER prevent_delete')
+  assert.deepEqual(await accounts.deleteAccount(signed, res, confirm), {
+    owner: user.id,
+    projects: [project.id],
+  })
+  for (const table of ['users', 'verified_emails', 'sessions', 'ingest_keys', 'projects'])
+    assert.equal(db.db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0)
+  for (const table of ['traces', 'incidents', 'detector'])
+    assert.deepEqual(
+      db.db
+        .prepare('SELECT source FROM ' + table)
+        .all()
+        .map((r) => r.source),
+      ['demo'],
+    )
+  assert.ok(![...codes.requests.keys()].some((k) => k.includes(email)))
+  assert.throws(() => codes.consume(email, 'reset', inbox[1].otp), status(400))
+  accounts.requestCode(req, { email, purpose: 'signup' })
+  const replacement = await accounts.authenticate(req, res, { email, password, otp: inbox[2].otp }, true)
+  assert.notEqual(replacement.id, user.id)
+  assert.deepEqual(accounts.projects(replacement), [])
+})
+
+test('a session revoked while the password is checked cannot delete an account', async (t) => {
+  const { db, res } = fixture(t)
+  const accounts = new Accounts(db, origin, {})
+  const password = randomBytes(24).toString('hex')
+  const user = await accounts.authenticate(req, res, { email, password }, true)
+  const signed = { ...req, headers: { cookie: res.cookie } }
+  const pending = accounts.deleteAccount(signed, res, { password, confirmEmail: email })
+  accounts.logout(signed, res)
+  await assert.rejects(pending, status(401))
+  assert.equal(accounts.findUser.get(email).id, user.id)
+})
+
 test('existing accounts require password and inbox before enabling recovery', async (t) => {
   const { db, accounts, res, inbox } = fixture(t)
   const legacy = new Accounts(db, origin, {})

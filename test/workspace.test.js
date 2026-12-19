@@ -199,6 +199,36 @@ for (const open of [true, false]) {
       )
       stored.db.prepare('UPDATE sessions SET expires=0 WHERE owner=?').run(one.user.id)
       assert.equal((await request('/api/workspace', null, again.cookie)).user, null)
+      const path = '/api/account/delete'
+      const confirm = { confirmEmail: credentials.email, password: credentials.password }
+      await request(path, confirm, '', '', 401)
+      await request(path, confirm, again.cookie, '', 401)
+      await request(path, confirm, two.cookie, '', 400)
+      const fresh = await request('/api/login', credentials)
+      const second = await request('/api/login', credentials)
+      await request(path, { password: credentials.password }, fresh.cookie, '', 400)
+      await request(path, { ...confirm, password: credentials.password + 'x' }, fresh.cookie, '', 403)
+      const stream = live(second, a.id)
+      await once(stream, 'message')
+      const end = once(stream, 'close')
+      const deleted = await request(path, confirm, fresh.cookie)
+      assert.equal(deleted.deleted, true)
+      assert.equal(deleted.cookie, 'faultlens_session=')
+      assert.equal((await end)[0], 4001)
+      for (const session of [fresh, second]) {
+        assert.equal((await request('/api/workspace', null, session.cookie)).user, null)
+      }
+      await request('/api/login', credentials, '', '', 401)
+      for (const token of [next.token, b.token]) await request('/v1/traces', data, '', token, 401)
+      await request('/v1/traces', data, '', other.token)
+      assert.ok(
+        (await request('/api/workspace', null, two.cookie)).projects.some((p) => p.id === other.id),
+      )
+      for (const id of [a.id, b.id]) {
+        assert.equal(stored.db.prepare('SELECT id FROM projects WHERE id=?').get(id), undefined)
+        assert.equal(stored.db.prepare('SELECT id FROM ingest_keys WHERE project=?').get(id), undefined)
+        assert.equal(stored.db.prepare('SELECT id FROM traces WHERE source=?').get(id), undefined)
+      }
     } finally {
       stored.close()
     }

@@ -39,6 +39,7 @@ export type Account = {
   projects: Project[]
   refresh: () => Promise<void>
   logout: () => Promise<void>
+  deleteAccount: (confirmEmail: string, password: string) => Promise<void>
 }
 export async function api<T>(path: string, payload?: object): Promise<T> {
   const res = await fetch('/api/' + path, {
@@ -105,7 +106,15 @@ function Illustration() {
 }
 
 type Mode = 'login' | 'signup' | 'reset'
-function Login({ signedIn, access }: { signedIn: (s: Session) => void; access: Session }) {
+function Login({
+  signedIn,
+  access,
+  deleted,
+}: {
+  signedIn: (s: Session) => void
+  access: Session
+  deleted: boolean
+}) {
   const [mode, setMode] = useState<Mode>(() =>
     new URLSearchParams(location.search).has('signup') ? 'signup' : 'login',
   )
@@ -115,6 +124,9 @@ function Login({ signedIn, access }: { signedIn: (s: Session) => void; access: S
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (deleted) setNotice('Your account and private projects have been deleted.')
+  }, [deleted])
   const [remaining, setRemaining] = useState(0)
   const otp = useRef<HTMLInputElement>(null)
   const passwordField = useRef<HTMLInputElement>(null)
@@ -397,7 +409,12 @@ function Login({ signedIn, access }: { signedIn: (s: Session) => void; access: S
               {!login && (
                 <>
                   {' · '}
-                  <button type="button" className="link" disabled={busy} onClick={() => switchMode(mode)}>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => switchMode(mode)}
+                  >
                     Change email
                   </button>
                 </>
@@ -427,11 +444,13 @@ function Login({ signedIn, access }: { signedIn: (s: Session) => void; access: S
 }
 
 export function SessionGate({ children }: { children: (a: Account) => ReactNode }) {
+  const [deleted, setDeleted] = useState(false)
   const [session, set] = useState<Session>(),
     [error, fail] = useState('')
   const generation = useRef(0)
   const install = useCallback((state: Session) => {
     generation.current++
+    if (state.user) setDeleted(false)
     set((previous) => ({
       registrationCodeRequired: previous?.registrationCodeRequired,
       emailVerification: previous?.emailVerification,
@@ -449,6 +468,16 @@ export function SessionGate({ children }: { children: (a: Account) => ReactNode 
     install({ user: null, projects: [] })
     history.replaceState(null, '', '/app')
   }
+  const deleteAccount = async (confirmEmail: string, password: string) => {
+    await api('account/delete', { confirmEmail, password })
+    history.replaceState(null, '', '/app')
+    install({ user: null, projects: [] })
+    setDeleted(true)
+  }
+  const owner = session?.user?.id
+  useEffect(() => {
+    if (owner) return () => sessionStorage.removeItem('project-' + owner)
+  }, [owner])
   useEffect(() => {
     const check = () => refresh().catch(() => fail('Could not reach the FaultLens server.'))
     const clear = () => install({ user: null, projects: [] })
@@ -478,12 +507,13 @@ export function SessionGate({ children }: { children: (a: Account) => ReactNode 
         {error || 'Opening FaultLens…'}
       </div>
     )
-  if (!session.user) return <Login signedIn={install} access={session} />
+  if (!session.user) return <Login signedIn={install} access={session} deleted={deleted} />
   return children({
     user: session.user,
     projects: session.projects,
     refresh,
     logout,
+    deleteAccount,
     updated: session.updated || Date.now(),
   })
 }

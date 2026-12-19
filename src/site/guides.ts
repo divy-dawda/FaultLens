@@ -22,6 +22,11 @@ export const guides: Guide[] = [
         note: 'If you registered before email verification was enabled, sign in with your existing password and verify your email once to enable recovery. Check spam and wait a minute before requesting another code.',
       },
       {
+        title: 'Delete your account',
+        text: 'Open My account, select Delete account and review the project count. Enter your signed-in email and current password, then select Permanently delete account. You will be signed out everywhere. Your private projects, keys, traces, incidents, replays and learned baselines are removed from this installation. Stop your exporters to avoid rejected requests.',
+        note: 'Deletion cannot be undone. A new account with the same email starts empty. The shared demo stays available. Existing backups, downloaded reports and email provider logs are separate copies.',
+      },
+      {
         title: 'Set up a private project',
         text: 'Open Projects and select Create project or New project. Give it a name such as Checkout staging. Save the ingestion key in a secret store before closing the connection guide. Each key sends traces to one project.',
         note: 'The demo store is shared among signed-in users. Only the owner of a private project can view its traces and reports.',

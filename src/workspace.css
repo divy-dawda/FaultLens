@@ -4,6 +4,52 @@
   grid-template-columns: 48% 52%;
   background: white;
 }
+.deleteSection {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 18px;
+}
+.deleteSection .deleteStart,
+.deleteAccount [role='alert'] {
+  color: #b42332;
+}
+.deleteSection .deleteStart {
+  border-color: #ecc4c9;
+}
+.deleteWarning {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  color: #952534;
+  background: #fff5f5;
+  border: 1px solid #f3cdcf;
+  border-radius: 10px;
+}
+.deleteWarning svg {
+  flex-shrink: 0;
+}
+.deleteAccount .deleteWarning p {
+  color: #753341;
+  margin: 5px 0 0;
+}
+.deleteActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.deleteActions .deleteConfirm {
+  background: #b42332;
+  border-color: #b42332;
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+}
+.deleteActions .deleteConfirm:enabled:hover,
+.deleteActions .deleteConfirm:enabled:focus-visible {
+  background: #921927;
+}
 .pitch {
   position: relative;
   isolation: isolate;

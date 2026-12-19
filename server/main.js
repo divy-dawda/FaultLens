@@ -169,6 +169,8 @@ const app = http.createServer(async (req, res) => {
           return reply(403, { error: 'Demo only' })
         const project = path === '/demo/traces' ? 'demo' : accounts.destination(req)
         const payload = await body(req)
+        // An upload can outlive the key or account that authorized it.
+        if (project !== 'demo') accounts.destination(req)
         const spans = decode(payload)
         if (publicSignup && project !== 'demo') checkTraffic(project, spans.length)
         store(project).add(spans)
@@ -191,6 +193,17 @@ const app = http.createServer(async (req, res) => {
       if (path === '/api/logout') {
         accounts.logout(req, res)
         return reply(200, {})
+      }
+      if (path === '/api/account/delete') {
+        const { owner, projects } = await accounts.deleteAccount(req, res, input)
+        for (const id of projects) {
+          stores.delete(id)
+          spanCounts.delete(id)
+        }
+        for (const client of ws.clients) {
+          if (client.owner === owner) client.close(4001, 'Account deleted')
+        }
+        return reply(200, { deleted: true })
       }
       const user = accounts.require(req)
       if (path === '/api/projects') return reply(201, accounts.create(user, input.name))
@@ -303,6 +316,7 @@ function snapshot(client) {
 }
 ws.on('connection', (client, req) => {
   const params = new URL(req.url, 'http://localhost').searchParams
+  client.owner = params.get('user')
   client.store = params.get('source') || 'demo'
   client.session = accounts.sessionId(req)
   client.minutes = [1, 5, 15].find((m) => m === Number(params.get('minutes'))) || 15

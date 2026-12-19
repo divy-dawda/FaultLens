@@ -57,6 +57,14 @@ export class EmailCodes {
       .digest()
   }
 
+  forget(email) {
+    for (const purpose of Object.keys(subjects)) {
+      const id = purpose + ':' + email
+      this.challenges.delete(id)
+      this.requests.delete(id)
+    }
+  }
+
   request(ip, email, purpose, eligible) {
     const now = Date.now()
     for (const [key, times] of this.requests)

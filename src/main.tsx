@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client'
 import {
   Folders,
   LogOut,
+  Trash2,
+  LockKeyhole,
+  Mail,
   Plus,
   LayoutDashboard,
   Workflow,
@@ -90,7 +93,17 @@ function current() {
   const i = pages.findIndex((p) => location.hash === '#' + p.toLowerCase().replace(' ', '-'))
   return i < 0 ? 0 : i
 }
-function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+function Dialog({
+  title,
+  children,
+  close,
+  busy = false,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+  busy?: boolean
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
@@ -99,21 +112,118 @@ function Dialog({ title, children, close }: { title: string; children: ReactNode
     <dialog
       aria-label={title}
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => (busy ? e.preventDefault() : close())}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (!busy && e.target === ref.current) close()
       }}
     >
       <div>
         <header>
           <h2>{title}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
+          <button className="icon" aria-label="Close" disabled={busy} onClick={close}>
             <X size={19} />
           </button>
         </header>
         <section className="dialogBody">{children}</section>
       </div>
     </dialog>
+  )
+}
+function AccountDeletion({
+  account,
+  cancel,
+  busy,
+  setBusy,
+}: {
+  account: Account
+  cancel: () => void
+  busy: boolean
+  setBusy: (value: boolean) => void
+}) {
+  const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
+  const count = account.projects.length
+  return (
+    <form
+      className="deleteAccount"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (busy) return
+        const password = String(new FormData(e.currentTarget).get('password') || '')
+        setBusy(true)
+        setError('')
+        try {
+          await account.deleteAccount(email, password)
+        } catch (err) {
+          setError((err as Error).message)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <div className="deleteWarning">
+        <TriangleAlert size={20} aria-hidden="true" />
+        <div>
+          <strong>This cannot be undone.</strong>
+          <p>
+            {count === 0
+              ? 'You have no private projects. Your account and sign-in details will be deleted.'
+              : `Your account and ${count} private ${count === 1 ? 'project' : 'projects'} will be deleted, including all ingestion keys, traces, incidents and replay history.`}{' '}
+            You will be signed out on all devices.
+          </p>
+        </div>
+      </div>
+      <p>
+        Shared demo data stays available. Existing backups, exported files and email delivery logs may
+        retain copies.
+      </p>
+      <label className="field">
+        Type <strong>{account.user.email}</strong> to confirm
+        <div>
+          <Mail />
+          <input
+            type="email"
+            name="confirmEmail"
+            autoComplete="off"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Your account email"
+            readOnly={busy}
+          />
+        </div>
+      </label>
+      <label className="field">
+        Current password
+        <div>
+          <LockKeyhole />
+          <input
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            minLength={12}
+            maxLength={256}
+            placeholder="Enter your password"
+            readOnly={busy}
+          />
+        </div>
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div className="deleteActions">
+        <button type="button" className="outline" disabled={busy} onClick={cancel}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="primary deleteConfirm"
+          disabled={busy || email.trim().toLowerCase() !== account.user.email}
+        >
+          <Trash2 />
+          {busy ? 'Deleting…' : 'Permanently delete account'}
+        </button>
+      </div>
+    </form>
   )
 }
 function Waterfall({ t }: { t: Trace }) {
@@ -153,6 +263,7 @@ function Waterfall({ t }: { t: Trace }) {
   )
 }
 function App({ account }: { account: Account }) {
+  const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(current)
   const [source, setSource] = useState(
     () => sessionStorage.getItem('project-' + account.user.id) || 'demo',
@@ -653,7 +764,7 @@ function App({ account }: { account: Account }) {
         </div>
       )}
       {modal && (
-        <Dialog title={modal} close={() => setModal('')}>
+        <Dialog title={modal} close={() => setModal('')} busy={deleting} key={modal}>
           {modal === 'Account' && (
             <>
               <h3>{account.user.email}</h3>
@@ -675,7 +786,20 @@ function App({ account }: { account: Account }) {
                 <LogOut />
                 Sign out
               </button>
+              <div className="deleteSection">
+                <button className="outline deleteStart" onClick={() => setModal('Delete account')}>
+                  <Trash2 /> Delete account
+                </button>
+              </div>
             </>
+          )}
+          {modal === 'Delete account' && (
+            <AccountDeletion
+              account={account}
+              cancel={() => setModal('Account')}
+              busy={deleting}
+              setBusy={setDeleting}
+            />
           )}
           {modal === 'New project' && (
             <CreateProject

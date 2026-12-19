@@ -59,6 +59,14 @@ Codes expire in ten minutes, after five incorrect attempts, on use, on resend or
 
 Fresh installations without either variable retain password-only signup and have no email recovery. After enabling email, restore both variables with any database backup. The server refuses to start with partial settings or if email configuration disappears after activation. Store credentials separately from database backups.
 
+### Delete an account
+
+Open **My account → Delete account**. Confirm the signed-in email and current password, then choose **Permanently delete account**. Stop exporters using the old keys. Registration with the same email creates a new account with no previous history.
+
+The server removes the session owner's credentials, verification record, sessions, projects, ingestion keys, traces, incidents, replay data and detector baselines in one SQLite transaction. It also invalidates pending email codes, evicts private monitors and disconnects live streams. The shared demo, anonymous sending budget and other accounts stay intact.
+
+This deletes active application records. Existing backups, exported reports, inbox messages and provider logs have separate retention. Operators should expire old backups and avoid restoring deleted accounts when recovering a database.
+
 ### Railway with persistent storage
 
 1. Use one service on a [free workspace](https://docs.railway.com/pricing/free-plan). Select the repository's Dockerfile and attach a volume at `/app/data`. Keep a single replica. Generate the Railway public domain with target port 4173.
