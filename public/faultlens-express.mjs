@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { channel } from 'node:diagnostics_channel'
 import { errorMonitor } from 'node:events'
+import { isIP } from 'node:net'
 
 const cloudinary = /^api(?:-eu|-ap)?\.cloudinary\.com$/
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
@@ -127,13 +128,30 @@ function monitorMongo(connection, context, cleanup) {
 }
 
 function monitorHttp(context, hosts, cleanup) {
-  const allowed = new Set(hosts.map((host) => host.toLowerCase()))
+  // Omitting apiHosts discovers public hostnames. An explicit list keeps the
+  // original restricted mode (Cloudinary plus the listed hosts).
+  const allowed = hosts && new Set(hosts.map((host) => host.toLowerCase()))
+  const discovered = new Set()
   function start(request, host) {
     const trace = context.getStore()
     if (!trace || !host) return
-    host = host.toLowerCase()
+    host = host.toLowerCase().replace(/\.$/, '')
     const media = cloudinary.test(host)
-    if (!media && !allowed.has(host)) return
+    if (!media && allowed && !allowed.has(host)) return
+    if (!media && !allowed) {
+      if (
+        isIP(host.replace(/^\[|\]$/g, '')) ||
+        !host.includes('.') ||
+        /\.(local|internal|localhost|lan)$/.test(host)
+      ) {
+        host = 'internal'
+      } else if (
+        !/^[a-z0-9.-]{1,120}$/.test(host) ||
+        (discovered.size >= 100 && !discovered.has(host))
+      ) {
+        host = 'other'
+      } else discovered.add(host)
+    }
     const verb = method(request.method)
     // Only allow known action names. Never export paths, query strings or headers.
     const action =
@@ -142,7 +160,7 @@ function monitorHttp(context, hosts, cleanup) {
     return trace.start(media ? 'Cloudinary' : host, action ? verb + ' ' + action : verb, [
       attribute('server.address', host),
       attribute('http.request.method', verb),
-      ...(media ? [] : [attribute('peer.service', host)]),
+      ...(media || !allowed ? [] : [attribute('peer.service', host)]),
       ...(action ? [attribute('faultlens.action', action)] : []),
     ])
   }
@@ -181,7 +199,7 @@ export function connectFaultLens(
     key = process.env.FAULTLENS_KEY,
     endpoint = process.env.FAULTLENS_ENDPOINT,
     mongo,
-    apiHosts = [],
+    apiHosts,
     mounts = [],
   } = {},
 ) {

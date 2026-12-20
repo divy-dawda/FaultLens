@@ -37,6 +37,7 @@ import {
   Plug,
   Activity,
   Radio,
+  Network,
 } from 'lucide-react'
 import {
   type Incident,
@@ -53,6 +54,7 @@ import { Metrics, TraceTable, MapPanel, AlertPanel } from './Overview'
 import '@fontsource-variable/inter'
 import './style.css'
 import { Detection, Replay } from './Replay'
+import { Dependencies } from './Dependencies'
 
 const pages = [
   'Overview',
@@ -63,6 +65,7 @@ const pages = [
   'Fault lab',
   'Reports',
   'Projects',
+  'Dependencies',
 ]
 const icons = [
   LayoutDashboard,
@@ -72,6 +75,8 @@ const icons = [
   TriangleAlert,
   FlaskConical,
   FileText,
+  Folders,
+  Network,
 ]
 const scenarios = [
   {
@@ -493,7 +498,8 @@ function App({ account }: { account: Account }) {
             <Folders />
             <span>Projects</span>
           </button>
-          {pages.slice(0, 7).map((p, i) => {
+          {[0, 1, 8, 2, 3, 4, 5, 6].map((i) => {
+            const p = pages[i]
             const Icon = icons[i]
             return (
               <div key={p}>
@@ -593,7 +599,7 @@ function App({ account }: { account: Account }) {
           <div className="heading">
             <h1>{page === 0 ? 'System overview' : pages[page]}</h1>
             <div className="controls">
-              {page < 4 && (
+              {(page < 4 || page === 8) && (
                 <label className="select range">
                   <Clock3 />
                   Last {minutes} min{minutes === 1 ? 'ute' : 'utes'}
@@ -676,6 +682,15 @@ function App({ account }: { account: Account }) {
                     ))}
                   </div>
                 </>
+              )}
+              {page === 8 && (
+                <Dependencies
+                  key={source}
+                  data={d}
+                  select={details}
+                  incident={incident}
+                  connect={() => (demo ? go(0) : connect(project!.id))}
+                />
               )}
               {page === 2 && (
                 <>
@@ -893,6 +908,19 @@ function App({ account }: { account: Account }) {
                 {service.count.toLocaleString()} {service.type ? 'calls' : 'spans'} in {minutes} min ·{' '}
                 {service.errors} failed ({((service.errors / service.count) * 100).toFixed(1)}%)
               </p>
+              {service.calls && (
+                <>
+                  <h4>Dependency operations</h4>
+                  {service.calls.operations.map((op) => (
+                    <div className="baseline" key={op.name}>
+                      <b>{op.name || 'Unnamed operation'}</b>
+                      <small>
+                        {op.count.toLocaleString()} calls · {op.errors} failed · {latency(op.ms)} P95
+                      </small>
+                    </div>
+                  ))}
+                </>
+              )}
               <h4>Latency baselines</h4>
               {d.baselines
                 .filter((b) => b.service === service.name)
@@ -955,10 +983,7 @@ function App({ account }: { account: Account }) {
                   <Activity size={16} />
                   Probable root cause
                 </div>
-                <p>
-                  {item.reason}. {item.service} was the deepest {item.critical ? 'failing' : 'slow'}{' '}
-                  service on the sampled request path.
-                </p>
+                <p>{item.detection.evidence?.detail || item.reason}</p>
               </div>
               <button className="primary wide" onClick={() => replay(item)}>
                 <Play />

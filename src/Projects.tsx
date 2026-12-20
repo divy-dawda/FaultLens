@@ -205,12 +205,18 @@ export function Connection({
     [busy, setBusy] = useState(false),
     [sample, setSample] = useState('')
   const [confirm, revoke] = useState(''),
-    [format, choose] = useState('Environment')
+    [format, choose] = useState('Auto')
   const [service, rename] = useState('checkout-api')
   const token = issued?.token
   const endpoint = location.origin + '/v1/traces'
   function snippet(secret: string) {
     const name = service || 'checkout-api'
+    if (format === 'Auto')
+      return [
+        'FAULTLENS_SERVICE_NAME=' + name,
+        'FAULTLENS_ENDPOINT=' + endpoint,
+        'FAULTLENS_KEY=' + secret,
+      ].join('\n')
     if (format === 'Express')
       return [
         "import mongoose from 'mongoose'",
@@ -374,12 +380,12 @@ export function Connection({
       </details>
       <h4>
         <Plug />
-        2. Configure OpenTelemetry
+        2. Connect your application
       </h4>
       <div className="tabs">
-        {['Environment', 'Express', 'Node.js', 'Collector'].map((x) => (
+        {['Auto', 'Express', 'Environment', 'Node.js', 'Collector'].map((x) => (
           <button key={x} aria-pressed={format === x} onClick={() => choose(x)}>
-            {x}
+            {x === 'Auto' ? 'Node auto' : x === 'Node.js' ? 'Test span' : x}
           </button>
         ))}
       </div>
@@ -394,7 +400,21 @@ export function Connection({
           />
         </label>
       )}
-      {format === 'Environment' ? (
+      {format === 'Auto' ? (
+        <>
+          <p>
+            <a className="link" download href="/faultlens-node.mjs">
+              Download faultlens-node.mjs
+            </a>{' '}
+            to the backend root. Install these packages on Node.js 22.14 or newer.
+          </p>
+          <pre>
+            npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0
+            @opentelemetry/auto-instrumentations-node@0.85.0
+          </pre>
+          <p>Save these variables in your private backend .env file. Use one connector per process.</p>
+        </>
+      ) : format === 'Environment' ? (
         <p>
           Set these variables on a service with an OTLP/HTTP JSON exporter. Restart it and make a
           request.
@@ -409,7 +429,7 @@ export function Connection({
             previous FaultLens middleware.
           </p>
           <p>
-            MongoDB commands and Cloudinary requests appear as dependencies after you use them.{' '}
+            Discover MongoDB commands and outbound HTTP hosts automatically.{' '}
             <a href="/docs/express" className="link" target="_blank" rel="noreferrer">
               Setup guide
             </a>
@@ -441,6 +461,18 @@ export function Connection({
             ? 'Copy configuration with key'
             : 'Copy snippet'}
       </button>
+      {format === 'Auto' && (
+        <>
+          <p>Replace server.js with your entry file and start the app.</p>
+          <pre>node --env-file=.env --import ./faultlens-node.mjs server.js</pre>
+          <p>
+            Make a request, then open Dependencies. Public API hostnames are sent by default.{' '}
+            <a className="link" target="_blank" rel="noreferrer" href="/docs/discovery">
+              Coverage and privacy
+            </a>
+          </p>
+        </>
+      )}
       <h4>
         <ShieldCheck />
         3. Verify ingestion

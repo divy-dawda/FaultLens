@@ -131,11 +131,53 @@ await provider.shutdown()`,
     ],
   },
   {
+    slug: 'discovery',
+    group: 'Connect',
+    title: 'Automatic discovery',
+    intro:
+      'Start a Node.js service with OpenTelemetry and see the databases, caches, queues, APIs and other services it actually calls.',
+    sections: [
+      {
+        title: 'Install once per service',
+        text: 'Open Projects, select Connect, then Node auto. Download faultlens-node.mjs into your backend root. Use Node.js 22.14 or newer. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry. For an existing OpenTelemetry setup, use the OTLP JSON guide instead.',
+        language: 'Shell',
+        code: 'npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0 @opentelemetry/auto-instrumentations-node@0.85.0',
+      },
+      {
+        title: 'Set the project and service',
+        text: 'Copy the three values from the connection guide into your private .env file. Use the same project for related services and give each service a distinct name. Use HTTPS outside localhost.',
+        language: 'Environment',
+        code: 'FAULTLENS_SERVICE_NAME=orders-api\nFAULTLENS_ENDPOINT=http://127.0.0.1:4173/v1/traces\nFAULTLENS_KEY=YOUR_INGESTION_KEY',
+        note: 'Keep credentials and .env files out of source control and frontend bundles.',
+      },
+      {
+        title: 'Start before your application loads',
+        text: 'Replace server.js with the entry file. Exercise a route that uses the database or calls another API. In the dashboard, open Dependencies to filter by caller or type, compare P95 latency and error rates, then select a row for operation details and traces.',
+        language: 'Shell',
+        code: 'node --env-file=.env --import ./faultlens-node.mjs server.js',
+      },
+      {
+        title: 'What appears automatically',
+        text: 'The Node connector enables compatible OpenTelemetry instrumentation for HTTP, fetch, Express, MongoDB, pg, mysql, mysql2, Redis, ioredis, Memcached, Cassandra, Oracle, Tedious, KafkaJS, amqplib and gRPC. Coverage depends on driver versions and code paths. Other languages and drivers can send compatible OTLP spans, including SQLite spans. No traffic means no discovery.',
+        note: 'Calls to services with matching trace context are linked across backends. Client and server spans can arrive separately. Uninstrumented services appear by provider or hostname. Browser requests directly to a CDN are outside your backend trace.',
+      },
+      {
+        title: 'Control exported data',
+        text: 'The connector sends route templates, service names, operation labels, timing, status and public API hostnames. Unknown APIs appear by hostname. IP addresses, local names and internal suffixes are grouped as Internal HTTP. After 100 distinct public hosts, additional names are grouped. To limit visible hostnames, set FAULTLENS_API_HOSTS to a comma-separated list. Unlisted public hosts appear under Other HTTP.',
+        note: 'Avoid private values in service names and route templates. The connector omits request bodies, raw queries, SQL, URL paths for outgoing calls, exception text, credentials and headers. Configure equivalent redaction separately for third-party exporters.',
+      },
+      {
+        title: 'Investigate an incident',
+        text: 'The detector compares operations with their learned latency thresholds. For competing signals it favors repeated failures and delays that exceed their usual limits by a larger factor. It groups repeated calls to the same operation under one caller and counts overlapping time once. Review the triggering trace to confirm the probable cause. A dependency error can be handled without failing the request.',
+      },
+    ],
+  },
+  {
     slug: 'express',
     group: 'Connect',
     title: 'Express dependencies',
     intro:
-      'Trace MongoDB commands, Cloudinary operations and selected external API calls inside each Express request.',
+      'Trace MongoDB commands and automatically discover HTTP APIs inside each Express request with a lightweight connector.',
     sections: [
       {
         title: 'Install the connector',
@@ -155,8 +197,7 @@ connectFaultLens(app, {
   service: 'youplay-api',
   endpoint: 'http://127.0.0.1:4173/v1/traces',
   mongo: mongoose.connection,
-  mounts: ['/api/v1/videos', '/api/v1/users'],
-  apiHosts: ['api.example.com']
+  mounts: ['/api/v1/videos', '/api/v1/users']
 })
 await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
         note: 'Use HTTPS outside localhost. The optional mounts list preserves fixed router prefixes. Omit mongo and the database connection if you only want HTTP tracing.',
@@ -168,7 +209,7 @@ await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
       },
       {
         title: 'Coverage and privacy',
-        text: 'The connector observes MongoDB driver commands and Node HTTP, HTTPS and fetch calls made during a request. Cloudinary API hosts are included automatically. Add other exact hostnames to apiHosts. It sends route templates, operation labels, selected service names, timing and failure status. It omits database arguments, documents, headers, full URLs, file contents and exception text.',
+        text: 'Node HTTP, HTTPS and fetch calls send public hostnames by default. To restrict discovery to Cloudinary plus selected hosts, pass an array of exact hostnames as apiHosts. The connector sends route templates, operation labels, service names, timing and failure status. It omits database arguments, documents, headers, full URLs, file contents and exception text.',
         note: 'Each response exports up to 127 completed dependency calls plus its own span. Background work and failures before a driver command starts are outside this trace. Busy exporters can drop traces and back off after rate limits.',
       },
     ],

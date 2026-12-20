@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 export type Span = {
-  type?: 'database' | 'api'
+  type?: 'database' | 'api' | 'cache' | 'messaging' | 'rpc'
   service: string
   id: string
   parent: string
@@ -11,9 +11,14 @@ export type Span = {
   message: string
 }
 export type Trace = { id: string; root: Span; spans: Span[]; seed: boolean }
-export const dependencyFailed = (t: Trace) => t.spans.some((s) => s.type && s.error)
+export const dependencyFailed = (t: Trace) =>
+  t.spans.some((s) => (s.type || s.service !== t.root.service) && s.error)
 export const serviceType = (s: Service) =>
-  s.type === 'database' ? 'Database' : s.type === 'api' ? 'External API' : 'Service'
+  s.type
+    ? { database: 'Database', api: 'External API', cache: 'Cache', messaging: 'Messaging', rpc: 'RPC' }[
+        s.type
+      ]
+    : 'Service'
 type Baseline = { median: number | null; limit: number; samples: number; operation: string }
 export type ReplayEvent = {
   at: number
@@ -27,6 +32,15 @@ export type ReplayEvent = {
 }
 export type Service = {
   type?: Span['type']
+  category?: string
+  calls?: {
+    count: number
+    ms: number
+    errors: number
+    last: number
+    callers: string[]
+    operations: { name: string; count: number; errors: number; ms: number }[]
+  }
   errors: number
   name: string
   ms: number
@@ -47,7 +61,12 @@ export type Incident = {
   path: string[]
   trace: Trace
   events: ReplayEvent[]
-  detection: Baseline & { rule: string; explanation: string; observed: number }
+  detection: Baseline & {
+    rule: string
+    explanation: string
+    observed: number
+    evidence?: { detail: string; caller?: string; handled: boolean; calls: number }
+  }
 }
 export type Snapshot = {
   minutes: number
@@ -131,6 +150,7 @@ export function download(i: Incident) {
     '',
     '## Detection',
     i.detection.rule + ' — ' + i.detection.explanation,
+    ...(i.detection.evidence ? [i.detection.evidence.detail] : []),
     ...(!i.critical
       ? [
           'Baseline median: ' + (i.detection.median === null ? 'Learning' : latency(i.detection.median)),

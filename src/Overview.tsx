@@ -191,11 +191,15 @@ export function MapPanel({
     const Icon =
       s.type === 'database'
         ? Database
-        : s.type === 'api'
-          ? Cloud
-          : Object.hasOwn(icons, s.name)
-            ? icons[s.name]
-            : Server
+        : s.type === 'cache'
+          ? Layers
+          : s.type === 'messaging' || s.type === 'rpc'
+            ? Activity
+            : s.type === 'api'
+              ? Cloud
+              : Object.hasOwn(icons, s.name)
+                ? icons[s.name]
+                : Server
     return (
       <button
         key={s.name}
@@ -364,12 +368,7 @@ export function AlertPanel({
               <ScanLine size={16} />
               Probable root cause
             </div>
-            <p>
-              {i.reason.replace(/\.$/, '')}.{' '}
-              {i.path.length > 1
-                ? 'Impact detected in ' + i.path.slice(0, -1).reverse().join(' and ') + '.'
-                : ''}
-            </p>
+            <p>{i.detection.evidence?.detail || i.reason}</p>
           </div>
           <div className="between affected">
             <small>Affected requests</small>

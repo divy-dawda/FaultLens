@@ -263,7 +263,7 @@ const app = http.createServer(async (req, res) => {
       page === '/app' ? '/app.html' : docs ? page + '/index.html' : page === '' ? '/index.html' : path
     if (
       !docs &&
-      !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg|faultlens-express\.mjs)$/.test(file)
+      !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg|faultlens-(?:express|node)\.mjs)$/.test(file)
     )
       return reply(404, {})
     const types = {

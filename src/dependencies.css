@@ -1,0 +1,189 @@
+.depMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 22px 0;
+}
+.depMetrics > div {
+  padding: 0 24px;
+  border-left: 1px solid var(--line);
+}
+.depMetrics > div:first-child {
+  border: 0;
+}
+.depMetrics small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: #53647c;
+}
+.depMetrics svg,
+.depEmpty svg {
+  color: var(--teal);
+}
+.depMetrics > div:nth-child(2) svg {
+  color: #4088df;
+}
+.depMetrics > div:nth-child(3) svg {
+  color: #ed5260;
+}
+.depMetrics > div:nth-child(4) svg {
+  color: #8561e8;
+}
+.depMetrics strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 27px;
+  letter-spacing: -0.04em;
+  font-weight: 650;
+}
+.depEmpty {
+  text-align: center;
+  padding: 55px 20px;
+}
+.depEmpty h2 {
+  margin-top: 16px;
+}
+.depEmpty p {
+  max-width: 430px;
+  margin: 10px auto 18px;
+}
+.depFilters {
+  flex-wrap: wrap;
+}
+.depAlerts button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  gap: 14px;
+  padding: 16px 20px;
+  justify-content: flex-start;
+}
+.depAlerts button + button {
+  border-top: 1px solid var(--line);
+}
+.depAlerts button svg:first-child {
+  color: #da6d26;
+}
+.depAlerts button svg:last-child {
+  margin-left: auto;
+}
+.depAlerts button small {
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.depTable td {
+  height: 68px;
+  padding-right: 12px;
+  padding-left: 14px;
+}
+.depTable th {
+  padding: 0 14px;
+}
+.depTable td:nth-child(3) {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.depTable td small {
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+.depName {
+  gap: 12px;
+  text-align: left;
+  font-weight: 630;
+}
+.depName span:first-child {
+  background: #e6f8f5;
+  color: #008679;
+  padding: 9px;
+  display: flex;
+  border-radius: 10px;
+}
+.depName span:last-child {
+  min-width: 105px;
+  max-width: 230px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .depTable table,
+  .depTable tbody {
+    display: block;
+  }
+  .depTable thead,
+  .depTable td:last-child {
+    display: none;
+  }
+  .depTable tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 8px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .depTable tr:last-child {
+    border: 0;
+  }
+  .depTable td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .depTable td:first-child,
+  .depTable td:nth-child(3) {
+    grid-column: span 2;
+  }
+  .depTable td:nth-child(2) {
+    justify-self: end;
+    align-self: center;
+  }
+  .depTable td:nth-child(7) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .depTable td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .depTable .depName span:last-child {
+    min-width: 0;
+  }
+  .depName {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .depMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 16px 0;
+    row-gap: 18px;
+  }
+  .depMetrics > div {
+    padding: 0 14px;
+  }
+  .depMetrics > div:nth-child(odd) {
+    border: 0;
+  }
+  .depMetrics small {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .depMetrics strong {
+    font-size: 21px;
+  }
+  .depFilters label,
+  .depFilters input {
+    width: 100%;
+  }
+  .depFilters select {
+    flex: 1;
+    min-width: 0;
+  }
+}

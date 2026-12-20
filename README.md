@@ -30,12 +30,33 @@ docker compose up --build -d --wait
 npm run smoke -- http://localhost:4174
 ```
 
-## Automatic Express dependency monitoring
+## Automatic dependency discovery
+
+Open **Projects → Connect → Node auto** to download [faultlens-node.mjs](public/faultlens-node.mjs).
+Set `FAULTLENS_SERVICE_NAME`, `FAULTLENS_ENDPOINT` and `FAULTLENS_KEY` in the backend's private
+`.env` file. Use the same project key across related services and a distinct name per service.
+
+```sh
+npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0 @opentelemetry/auto-instrumentations-node@0.85.0
+node --env-file=.env --import ./faultlens-node.mjs server.js
+```
+
+Replace server.js with your entry file. Use only one connector. Supported Node drivers produce spans
+for databases, caches, queues, gRPC and HTTP. FaultLens also accepts standard OTLP JSON from other
+instrumented runtimes. [Discovery guide](https://divy-dawda.github.io/FaultLens/docs/discovery/)
+
+The connector exports public API hostnames by default. Set `FAULTLENS_API_HOSTS` to an exact
+comma-separated list to group unlisted hosts. The Dependencies dashboard shows calls, errors,
+latency and upstream callers in the selected time window. Incident evidence uses each operation's
+baseline and merges overlapping intervals from repeated calls under one caller.
+
+### Lightweight Express alternative
 
 Use **Projects → Connect → Express** to download the [Node.js connector](public/faultlens-express.mjs).
 Replace the earlier request middleware and use the existing server-side `FAULTLENS_KEY`.
 Pass your Mongoose connection and enable `monitorCommands: true` when connecting. Cloudinary API
-requests are detected automatically. Add other exact HTTP hostnames to `apiHosts`.
+requests and other outbound HTTP hosts are detected automatically. Set `apiHosts` to restrict
+this connector to Cloudinary plus the listed hosts.
 See the [Express guide](https://divy-dawda.github.io/FaultLens/docs/express/) for configuration and limits.
 
 Each completed request produces one OTLP JSON batch with linked client spans. The overview counts

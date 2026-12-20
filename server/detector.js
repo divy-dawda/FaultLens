@@ -29,12 +29,78 @@ function pathTo(span, spans) {
 }
 
 // Walk through intermediate healthy spans as well as direct callers.
-export function diagnose(spans, limit = () => 400) {
+export function diagnose(spans, limit = () => 400, repeats = () => 0) {
   const errors = spans.filter((s) => s.error)
   const candidates = errors.length ? errors : spans.filter((s) => s.ms >= limit(s))
   const callers = new Set()
   for (const s of candidates) for (const a of pathTo(s, spans).slice(0, -1)) callers.add(a.id)
-  return candidates.filter((s) => !callers.has(s.id)).sort((a, b) => b.ms - a.ms)[0]
+  // Prefer repeated signals to one-off siblings. Compare latency relative to
+  // each operation's own threshold so naturally slow APIs don't dominate.
+  return candidates
+    .filter((s) => !callers.has(s.id))
+    .sort((a, b) => repeats(b) - repeats(a) || b.ms / limit(b) - a.ms / limit(a) || b.ms - a.ms)[0]
+}
+
+// Repeated calls to one operation can dominate a request even if each is
+// quick. Count overlapping intervals only once, and never mix callers.
+function observations(spans) {
+  const groups = new Map()
+  for (const s of spans) {
+    if (!s.type || s.error || !s.parent) continue
+    const key = JSON.stringify([s.parent, s.service, s.name])
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(s)
+  }
+  const replacements = new Map()
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    group.sort((a, b) => a.start - b.start)
+    let until = 0,
+      ms = 0
+    for (const s of group) {
+      ms += Math.max(0, endTime(s) - Math.max(until, s.start))
+      until = Math.max(until, endTime(s))
+    }
+    replacements.set(group[0], { ...group[0], ms, calls: group.length })
+  }
+  return replacements.size ? spans.map((s) => replacements.get(s) || s) : spans
+}
+
+function evidence(t, cause, path, baseline) {
+  if (path.length === 1 && !cause.type) return
+  const caller = path.at(-2)?.service
+  const label = cause.service + ' ' + (cause.name || 'call')
+  const trigger = cause.error
+    ? label +
+      ' failed' +
+      (cause.message && cause.message !== label + ' failed' ? ' (' + cause.message + ')' : '') +
+      '.'
+    : (cause.calls ? cause.calls + ' ' + label + ' calls' : label) +
+      ' took ' +
+      cause.ms +
+      ' ms against a ' +
+      baseline.limit +
+      ' ms threshold.'
+  const outcome = cause.error
+    ? t.root.error
+      ? 'The request also failed.'
+      : 'The request returned without a recorded error.'
+    : 'The request took ' + t.root.ms + ' ms in total.'
+  const peers = new Set(
+    t.spans
+      .filter((s) => s.parent === cause.parent && s.service !== cause.service && s.type && !s.error)
+      .map((s) => s.service),
+  )
+  for (const s of t.spans) if (s.error) peers.delete(s.service)
+  const other = peers.size
+    ? ' No errors were recorded for ' + [...peers].slice(0, 3).join(', ') + ' in this trace.'
+    : ''
+  return {
+    caller,
+    calls: cause.calls || 1,
+    handled: cause.error && !t.root.error,
+    detail: trigger + ' ' + outcome + other,
+  }
 }
 
 function rateChange(outcomes) {
@@ -84,8 +150,9 @@ export class Detector {
   }
 
   evaluate(t, incidents, nextId) {
+    const observed = observations(t.spans)
     const byOp = new Map()
-    for (const span of t.spans) {
+    for (const span of observed) {
       const key = opKey(span)
       const current = byOp.get(key)
       if (!current) {
@@ -98,7 +165,16 @@ export class Detector {
         current.span = span
       }
     }
-    const cause = diagnose(t.spans, (s) => byOp.get(opKey(s)).baseline.limit)
+    const cause = diagnose(
+      observed,
+      (s) => byOp.get(opKey(s)).baseline.limit,
+      (s) => {
+        const record = byOp.get(opKey(s)).record
+        return endTime(t.root) - record.at <= 15000 && record.signals[0]?.error === s.error
+          ? record.signals.length
+          : 0
+      },
+    )
     const changed = []
     for (const [key, { span, record: r, baseline }] of byOp) {
       const active = incidents.find((i) => !i.end && i.operation === key)
@@ -168,7 +244,7 @@ export class Detector {
         continue
       }
       if (r.signals.length && r.signals[0].error !== cause.error) r.signals = []
-      const path = pathTo(cause, t.spans)
+      const path = pathTo(cause, observed)
       const observation = {
         at,
         index: r.index,
@@ -240,6 +316,7 @@ export class Detector {
           explanation,
           ...baseline,
           observed: cause.ms,
+          evidence: evidence(t, cause, path, baseline),
           operation: cause.name || cause.service,
         },
       }

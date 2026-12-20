@@ -1,57 +1,8 @@
+import { dependency, linkedTrace } from './dependencies.js'
 import { Detector } from './detector.js'
 export { diagnose } from './detector.js'
 const clean = (v) => (typeof v === 'string' ? v.slice(0, 160) : '')
 const p95 = (a) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1] || 0
-const databases = new Map([
-  ['mongodb', 'MongoDB'],
-  ['postgresql', 'PostgreSQL'],
-  ['mysql', 'MySQL'],
-  ['redis', 'Redis'],
-  ['sqlite', 'SQLite'],
-])
-
-// A client span usually has the application's resource. Project known targets
-// onto the graph without saving statements, URLs, credentials or error bodies.
-function dependency(s) {
-  if (s.kind !== 3 && s.kind !== 'SPAN_KIND_CLIENT') return
-  const attrs = new Map((s.attributes || []).map(({ key, value }) => [key, value]))
-  const str = (key) => clean(attrs.get(key)?.stringValue)
-  const db = databases.get((str('db.system.name') || str('db.system')).toLowerCase())
-  const failed = s.status?.code === 2
-  if (db) {
-    const op = str('db.operation.name') || str('db.operation')
-    const name = /^[a-zA-Z]{1,32}$/.test(op) ? op : 'query'
-    return {
-      service: db,
-      type: 'database',
-      name,
-      error: failed,
-      message: failed ? db + ' ' + name + ' failed' : '',
-    }
-  }
-  const host = (str('server.address') || str('net.peer.name')).toLowerCase()
-  const media = /^api(?:-eu|-ap)?\.cloudinary\.com$/.test(host)
-  const peer = str('peer.service')
-  const verb = str('http.request.method') || str('http.method')
-  if (
-    !/^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS|HTTP)$/.test(verb) ||
-    (!media && !/^[a-zA-Z0-9._-]{1,100}$/.test(peer))
-  )
-    return
-  const action = str('faultlens.action')
-  const name =
-    media && /^(upload|destroy|rename|explicit|tags|resources|ping)$/.test(action)
-      ? verb + ' ' + action
-      : verb
-  const status = Number(
-    (attrs.get('http.response.status_code') || attrs.get('http.status_code'))?.intValue,
-  )
-  const error = failed || (status >= 400 && status <= 599)
-  const code = status >= 400 && status <= 599 ? 'HTTP ' + status : clean(s.status?.message)
-  const message = !error ? '' : /^HTTP [45]\d\d$/.test(code) ? code : 'External request failed'
-  return { service: media ? 'Cloudinary' : peer, type: 'api', name, error, message }
-}
-
 export function decode(payload) {
   const spans = []
   for (const resource of payload.resourceSpans) {
@@ -79,7 +30,8 @@ export function decode(payload) {
           start: Math.floor(start),
           ms: Math.max(1, Math.round(end - start)),
           name: clean(s.name),
-          error: s.status?.code === 2,
+          server: s.kind === 2 || s.kind === 'SPAN_KIND_SERVER',
+          error: s.status?.code === 2 || s.status?.code === 'STATUS_CODE_ERROR',
           message: clean(s.status?.message),
           ...dependency(s),
         })
@@ -157,7 +109,7 @@ export class Monitor {
     ready.sort((a, b) => a.root.start + a.root.ms - b.root.start - b.root.ms)
     for (const t of ready) {
       const updates = this.detector.evaluate(
-        t,
+        linkedTrace(t),
         this.incidents,
         () => 'INC-' + String(++this.sequence).padStart(3, '0'),
       )
@@ -188,25 +140,50 @@ export class Monitor {
       services = new Map(),
       latest = new Map(),
       links = new Map()
-    for (const t of this.traces.values()) {
-      const age = now - t.root.start
+    for (const raw of this.traces.values()) {
+      const age = now - raw.root.start
       if (age < 0 || age >= 2 * width) continue
       if (age >= width) {
-        previous.push(t.root)
+        previous.push(raw.root)
         continue
       }
+      const t = linkedTrace(raw)
       recent.push(t)
       for (const s of t.spans) {
         if (!services.has(s.service)) services.set(s.service, { times: [], errors: 0 })
         const summary = services.get(s.service)
         summary.times.push(s.ms)
         if (s.type) summary.type = s.type
+        else if (this.source === 'demo') {
+          if (s.service === 'Redis') summary.type = 'cache'
+          if (s.service === 'PostgreSQL') summary.type = 'database'
+          if (s.service === 'Payments') summary.type = 'api'
+        }
+        if (s.category) summary.category = s.category
         if (s.error) summary.errors++
         if (age < 10000) {
           if (!latest.has(s.service)) latest.set(s.service, [])
           latest.get(s.service).push(s.ms)
         }
         const parent = t.spans.find((p) => p.id === s.parent)
+        if (s.type || (parent && parent.service !== s.service)) {
+          const calls = (summary.calls ??= {
+            times: [],
+            errors: 0,
+            last: 0,
+            callers: new Set(),
+            operations: new Map(),
+          })
+          calls.times.push(s.ms)
+          calls.last = Math.max(calls.last, s.start + s.ms)
+          if (parent && parent.service !== s.service) calls.callers.add(parent.service)
+          if (s.error) calls.errors++
+          const op = calls.operations.get(s.name) || { name: s.name, count: 0, errors: 0, times: [] }
+          op.count++
+          op.times.push(s.ms)
+          if (s.error) op.errors++
+          calls.operations.set(s.name, op)
+        }
         if (parent && parent.service !== s.service) {
           const pair = [parent.service, s.service]
           links.set(JSON.stringify(pair), pair)
@@ -228,9 +205,21 @@ export class Monitor {
       ),
       previous: stats(previous, width),
       history: buckets.map((b) => stats(b, width / 36)),
-      services: Array.from(services, ([name, { times, errors, type }]) => ({
+      services: Array.from(services, ([name, { times, errors, type, category, calls }]) => ({
         name,
         type,
+        category,
+        calls: calls && {
+          ms: p95(calls.times),
+          count: calls.times.length,
+          errors: calls.errors,
+          last: calls.last,
+          callers: [...calls.callers].sort(),
+          operations: [...calls.operations.values()]
+            .sort((a, b) => b.errors - a.errors || b.count - a.count)
+            .slice(0, 8)
+            .map(({ times, ...op }) => ({ ...op, ms: p95(times) })),
+        },
         errors,
         ms: p95(times),
         liveMs: latest.has(name) ? p95(latest.get(name)) : null,
