@@ -16,6 +16,7 @@ const docs = await check('/docs')
 assert.match(await check('/docs/express'), /monitorCommands/)
 const guide = await check('/docs/discovery')
 assert.match(guide, /FAULTLENS_SERVICE_NAME/)
+assert.match(guide, /npm install faultlens-node/)
 const archive = guide.match(/\/faultlens-node-\d+\.\d+\.\d+\.tgz/)?.[0]
 assert.ok(archive, 'Missing SDK install link')
 const pkg = await fetch(base + archive, { redirect: 'error', signal: AbortSignal.timeout(10000) })

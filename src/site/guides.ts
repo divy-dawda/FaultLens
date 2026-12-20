@@ -1,4 +1,4 @@
-import { sdkInstall, sdkStart } from '../sdk'
+import { sdkArchive, sdkInstall, sdkStart } from '../sdk'
 
 type Section = { title: string; text: string; code?: string; language?: string; note?: string }
 type Guide = { slug: string; group: string; title: string; intro: string; sections: Section[] }
@@ -141,9 +141,13 @@ await provider.shutdown()`,
     sections: [
       {
         title: 'Install once per service',
-        text: 'Open Projects, select Connect, then Node SDK. Run the install command in your backend folder using Node.js 22.14 or newer. npm downloads the package from FaultLens. For a self-hosted installation, copy the URL from your own workspace. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry.',
+        text: 'Open Projects, select Connect, then Node SDK. Install the package from npm in your backend folder using Node.js 22.14 or newer. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry.',
         language: 'Shell',
-        code: sdkInstall(),
+        code: sdkInstall,
+        note:
+          'If you already installed the SDK from a .tgz file, you can keep that installation. A versioned download is also available at ' +
+          sdkArchive +
+          ' on your FaultLens server.',
       },
       {
         title: 'Set the project and service',

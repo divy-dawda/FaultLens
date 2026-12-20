@@ -16,7 +16,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { api, type Account, type Project } from './Account'
-import { sdkInstall, sdkStart } from './sdk'
+import { sdkArchive, sdkInstall, sdkStart } from './sdk'
 
 type Issued = { keyId: string; token: string }
 export function ProjectList({
@@ -419,7 +419,10 @@ export function Connection({
       {format === 'Auto' ? (
         <>
           <p>Run this in the backend folder using Node.js 22.14 or newer.</p>
-          {command(sdkInstall(location.origin), 'install')}
+          {command(sdkInstall, 'install')}
+          <a className="link" href={sdkArchive} download>
+            Download SDK archive
+          </a>
           <p>
             Save these variables in your private backend .env file. Replace any previous tracing
             connector.

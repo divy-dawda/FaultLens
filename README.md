@@ -32,12 +32,12 @@ npm run smoke -- http://localhost:4174
 
 ## Automatic dependency discovery
 
-Open **Projects → Connect → Node SDK** for your installation's [Node package](packages/node).
+Open **Projects → Connect → Node SDK** to configure the [FaultLens SDK on npm](https://www.npmjs.com/package/faultlens-node).
 Set `FAULTLENS_SERVICE_NAME`, `FAULTLENS_ENDPOINT` and `FAULTLENS_KEY` in the backend's private
 `.env` file. Use the same project key across related services and a distinct name per service.
 
 ```sh
-npm install https://faultlens-production.up.railway.app/faultlens-node-0.1.0.tgz
+npm install faultlens-node
 node --env-file=.env --import faultlens-node/register server.js
 ```
 
@@ -52,13 +52,13 @@ baseline and merges overlapping intervals from repeated calls under one caller.
 
 ### SDK releases
 
-The dashboard stays private to npm. The separately versioned package lives under `packages/node`.
+Only the separately versioned [Node SDK](packages/node) is published to npm. The dashboard remains private.
 Run `npm run sdk:pack` to produce the archive and standalone compatibility download.
 The build checks the file list and CI installs the archive in a separate consumer project.
 Use a new version for changed releases. Test publication with
-`npm publish ./public/faultlens-node-0.1.0.tgz --dry-run --access public` and confirm the npm
-publisher owns the intended package name before publishing. The hosted install command works
-independently of the npm registry listing.
+`npm publish ./public/faultlens-node-<version>.tgz --dry-run --access public` using the new version.
+For a direct install of the first release, use
+`npm install https://faultlens-production.up.railway.app/faultlens-node-0.1.0.tgz`.
 
 ### Lightweight Express alternative
 
