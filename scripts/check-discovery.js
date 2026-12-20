@@ -1,15 +1,18 @@
-// Install the connector's dependencies under data/node-check (see checks.yml).
+// Install the packed SDK in a fresh project under data/sdk-test (see checks.yml).
 // Keep this fixture separate from the application and its production image.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { createServer as tcp } from 'node:net'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { Monitor, decode } from '../server/monitor.js'
 
-const cwd = 'data/node-check'
-copyFileSync('public/faultlens-node.mjs', cwd + '/faultlens-node.mjs')
+const cwd = 'data/sdk-test'
+const { name, version } = JSON.parse(readFileSync('packages/node/package.json', 'utf8'))
+const installed = cwd + '/node_modules/' + name
+assert.equal(JSON.parse(readFileSync(installed + '/package.json', 'utf8')).version, version)
+assert.deepEqual(readFileSync(installed + '/register.mjs'), readFileSync('packages/node/register.mjs'))
 for (const mode of ['module', 'commonjs']) {
   const monitor = new Monitor(0)
   const receive = createServer(async (req, res) => {
@@ -53,13 +56,18 @@ for (const mode of ['module', 'commonjs']) {
         })
         res.end('ok')
         redis.disconnect()
-        server.close()
+        server.close(async () => {
+          const root=await import('${name}')
+          const preload=await import('${name}/register')
+          if (!root.sdk || root.sdk!==preload.sdk) throw Error('Expected one SDK instance')
+          await Promise.all([root.shutdown(),preload.shutdown()])
+        })
       })
       const server=app.listen(0,'127.0.0.1',()=>console.log(server.address().port))
     `
     const child = spawn(
       process.execPath,
-      ['--import', './faultlens-node.mjs', '--input-type=' + mode, '-e', source],
+      ['--import', name + '/register', '--input-type=' + mode, '-e', source],
       {
         cwd,
         timeout: 25000,
@@ -69,6 +77,7 @@ for (const mode of ['module', 'commonjs']) {
           ...process.env,
           FAULTLENS_KEY: 'fixture-key',
           FAULTLENS_SERVICE_NAME: 'shop',
+          OTEL_BSP_SCHEDULE_DELAY: '30000',
           FAULTLENS_ENDPOINT: 'http://127.0.0.1:' + receive.address().port + '/v1/traces',
         },
       },
@@ -102,3 +111,24 @@ for (const mode of ['module', 'commonjs']) {
     for (const server of servers) server.close()
   }
 }
+const disabled = spawn(
+  process.execPath,
+  [
+    '--input-type=module',
+    '-e',
+    `import {sdk,shutdown} from '${name}/register'; if (sdk) throw Error('SDK should be disabled'); await shutdown()`,
+  ],
+  {
+    cwd,
+    windowsHide: true,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      FAULTLENS_ENABLED: 'false',
+      FAULTLENS_KEY: 'fixture-key',
+      FAULTLENS_ENDPOINT: 'http://localhost:4173/v1/traces',
+    },
+  },
+)
+assert.equal((await once(disabled, 'exit'))[0], 0)
+console.log('Disabled SDK passed')

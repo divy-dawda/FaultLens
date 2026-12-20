@@ -32,13 +32,13 @@ npm run smoke -- http://localhost:4174
 
 ## Automatic dependency discovery
 
-Open **Projects → Connect → Node auto** to download [faultlens-node.mjs](public/faultlens-node.mjs).
+Open **Projects → Connect → Node SDK** for your installation's [Node package](packages/node).
 Set `FAULTLENS_SERVICE_NAME`, `FAULTLENS_ENDPOINT` and `FAULTLENS_KEY` in the backend's private
 `.env` file. Use the same project key across related services and a distinct name per service.
 
 ```sh
-npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0 @opentelemetry/auto-instrumentations-node@0.85.0
-node --env-file=.env --import ./faultlens-node.mjs server.js
+npm install https://faultlens-production.up.railway.app/faultlens-node-0.1.0.tgz
+node --env-file=.env --import faultlens-node/register server.js
 ```
 
 Replace server.js with your entry file. Use only one connector. Supported Node drivers produce spans
@@ -49,6 +49,16 @@ The connector exports public API hostnames by default. Set `FAULTLENS_API_HOSTS`
 comma-separated list to group unlisted hosts. The Dependencies dashboard shows calls, errors,
 latency and upstream callers in the selected time window. Incident evidence uses each operation's
 baseline and merges overlapping intervals from repeated calls under one caller.
+
+### SDK releases
+
+The dashboard stays private to npm. The separately versioned package lives under `packages/node`.
+Run `npm run sdk:pack` to produce the archive and standalone compatibility download.
+The build checks the file list and CI installs the archive in a separate consumer project.
+Use a new version for changed releases. Test publication with
+`npm publish ./public/faultlens-node-0.1.0.tgz --dry-run --access public` and confirm the npm
+publisher owns the intended package name before publishing. The hosted install command works
+independently of the npm registry listing.
 
 ### Lightweight Express alternative
 

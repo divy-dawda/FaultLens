@@ -16,6 +16,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { api, type Account, type Project } from './Account'
+import { sdkInstall, sdkStart } from './sdk'
 
 type Issued = { keyId: string; token: string }
 export function ProjectList({
@@ -278,14 +279,29 @@ export function Connection({
       setBusy(false)
     }
   }
-  async function clip(value: string) {
+  async function clip(value: string, label = value === token ? 'key' : 'snippet') {
     try {
       await navigator.clipboard.writeText(value)
-      copy(value === token ? 'key' : 'snippet')
+      copy(label)
       setTimeout(() => copy(''), 2000)
     } catch {
       fail('Clipboard unavailable. Reveal and copy the value manually.')
     }
+  }
+  function command(value: string, label: string) {
+    return (
+      <div className="sdkCommand">
+        <pre>{value}</pre>
+        <button
+          className="icon"
+          aria-label={'Copy ' + label + ' command'}
+          title={'Copy ' + label + ' command'}
+          onClick={() => clip(value, label)}
+        >
+          {copied === label ? <Check /> : <Copy />}
+        </button>
+      </div>
+    )
   }
   const keyPath = 'projects/' + p.id + '/keys'
   return (
@@ -385,7 +401,7 @@ export function Connection({
       <div className="tabs">
         {['Auto', 'Express', 'Environment', 'Node.js', 'Collector'].map((x) => (
           <button key={x} aria-pressed={format === x} onClick={() => choose(x)}>
-            {x === 'Auto' ? 'Node auto' : x === 'Node.js' ? 'Test span' : x}
+            {x === 'Auto' ? 'Node SDK' : x === 'Node.js' ? 'Test span' : x}
           </button>
         ))}
       </div>
@@ -402,17 +418,12 @@ export function Connection({
       )}
       {format === 'Auto' ? (
         <>
+          <p>Run this in the backend folder using Node.js 22.14 or newer.</p>
+          {command(sdkInstall(location.origin), 'install')}
           <p>
-            <a className="link" download href="/faultlens-node.mjs">
-              Download faultlens-node.mjs
-            </a>{' '}
-            to the backend root. Install these packages on Node.js 22.14 or newer.
+            Save these variables in your private backend .env file. Replace any previous tracing
+            connector.
           </p>
-          <pre>
-            npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0
-            @opentelemetry/auto-instrumentations-node@0.85.0
-          </pre>
-          <p>Save these variables in your private backend .env file. Use one connector per process.</p>
         </>
       ) : format === 'Environment' ? (
         <p>
@@ -464,7 +475,7 @@ export function Connection({
       {format === 'Auto' && (
         <>
           <p>Replace server.js with your entry file and start the app.</p>
-          <pre>node --env-file=.env --import ./faultlens-node.mjs server.js</pre>
+          {command(sdkStart, 'start')}
           <p>
             Make a request, then open Dependencies. Public API hostnames are sent by default.{' '}
             <a className="link" target="_blank" rel="noreferrer" href="/docs/discovery">

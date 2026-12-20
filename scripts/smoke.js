@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { gunzipSync } from 'node:zlib'
 const base = new URL(process.argv[2] || 'http://127.0.0.1:4173').origin
 async function check(path, status = 200) {
   const res = await fetch(base + path, { redirect: 'error', signal: AbortSignal.timeout(10000) })
@@ -13,7 +14,16 @@ const home = await check('/')
 assert.match(home, /<h1>Trace failures/)
 const docs = await check('/docs')
 assert.match(await check('/docs/express'), /monitorCommands/)
-assert.match(await check('/docs/discovery'), /FAULTLENS_SERVICE_NAME/)
+const guide = await check('/docs/discovery')
+assert.match(guide, /FAULTLENS_SERVICE_NAME/)
+const archive = guide.match(/\/faultlens-node-\d+\.\d+\.\d+\.tgz/)?.[0]
+assert.ok(archive, 'Missing SDK install link')
+const pkg = await fetch(base + archive, { redirect: 'error', signal: AbortSignal.timeout(10000) })
+assert.equal(pkg.status, 200)
+assert.match(pkg.headers.get('content-type'), /application\/(?:x-)?gzip/)
+const unpacked = gunzipSync(await pkg.arrayBuffer(), { maxOutputLength: 256 * 1024 })
+assert.ok(unpacked.includes('package/register.mjs'))
+assert.ok(unpacked.includes('package/register.d.mts'))
 assert.match(await check('/faultlens-node.mjs'), /getNodeAutoInstrumentations/)
 assert.match(await check('/faultlens-express.mjs'), /export function connectFaultLens/)
 const routes = new Set([...docs.matchAll(/href="(\/docs(?:\/[a-z-]+)?)"/g)].map((m) => m[1]))

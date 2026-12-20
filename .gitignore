@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-pages/
+/public/faultlens-node.mjs
+/public/faultlens-node-*.tgz
 .railway/
 .env*
 !.env.example

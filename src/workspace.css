@@ -366,6 +366,22 @@ dialog:has(.connection) {
 .connection p {
   margin: 6px 0 10px;
 }
+.sdkCommand {
+  position: relative;
+}
+.connection .sdkCommand pre {
+  padding-right: 54px;
+  overflow-wrap: anywhere;
+}
+.sdkCommand .icon {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  color: #def7f2;
+}
+.sdkCommand .icon:hover {
+  background: #285062;
+}
 .connection pre {
   white-space: pre-wrap;
   line-height: 1.6;

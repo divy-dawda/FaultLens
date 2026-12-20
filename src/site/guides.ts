@@ -1,3 +1,5 @@
+import { sdkInstall, sdkStart } from '../sdk'
+
 type Section = { title: string; text: string; code?: string; language?: string; note?: string }
 type Guide = { slug: string; group: string; title: string; intro: string; sections: Section[] }
 export const guides: Guide[] = [
@@ -139,9 +141,9 @@ await provider.shutdown()`,
     sections: [
       {
         title: 'Install once per service',
-        text: 'Open Projects, select Connect, then Node auto. Download faultlens-node.mjs into your backend root. Use Node.js 22.14 or newer. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry. For an existing OpenTelemetry setup, use the OTLP JSON guide instead.',
+        text: 'Open Projects, select Connect, then Node SDK. Run the install command in your backend folder using Node.js 22.14 or newer. npm downloads the package from FaultLens. For a self-hosted installation, copy the URL from your own workspace. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry.',
         language: 'Shell',
-        code: 'npm install @opentelemetry/sdk-node@0.303.0 @opentelemetry/instrumentation@0.303.0 @opentelemetry/auto-instrumentations-node@0.85.0',
+        code: sdkInstall(),
       },
       {
         title: 'Set the project and service',
@@ -154,7 +156,14 @@ await provider.shutdown()`,
         title: 'Start before your application loads',
         text: 'Replace server.js with the entry file. Exercise a route that uses the database or calls another API. In the dashboard, open Dependencies to filter by caller or type, compare P95 latency and error rates, then select a row for operation details and traces.',
         language: 'Shell',
-        code: 'node --env-file=.env --import ./faultlens-node.mjs server.js',
+        code: sdkStart,
+        note: 'Omit --env-file=.env when the hosting provider supplies the variables. Preload the SDK for both CommonJS and ES modules. Your existing entry file can stay unchanged.',
+      },
+      {
+        title: 'Stop tracing or flush before exit',
+        text: 'Set FAULTLENS_ENABLED=false and restart the process to disable automatic discovery. During normal Node shutdown the SDK flushes buffered spans. For an explicit process exit, await shutdown after your server stops accepting requests.',
+        language: 'JavaScript',
+        code: "const { shutdown } = await import('faultlens-node')\nawait shutdown()",
       },
       {
         title: 'What appears automatically',

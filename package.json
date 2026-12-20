@@ -7,6 +7,10 @@
     "node": ">=22.14"
   },
   "scripts": {
+    "sdk:pack": "node scripts/pack-sdk.js",
+    "predev": "npm run sdk:pack",
+    "prebuild": "npm run sdk:pack",
+    "prebuild:pages": "npm run sdk:pack",
     "dev": "node server/main.js --dev",
     "build": "tsc --noEmit && vite build && node scripts/prerender.js",
     "build:pages": "tsc --noEmit && vite build --mode pages && node scripts/prerender.js --pages",

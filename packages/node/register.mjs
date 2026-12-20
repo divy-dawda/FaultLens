@@ -123,10 +123,14 @@ function project(span) {
 }
 
 function start() {
+  if (env.FAULTLENS_ENABLED === 'false' || env.OTEL_SDK_DISABLED === 'true') return
   const key = env.FAULTLENS_KEY
   if (
-    !key ||
+    !key?.trim() ||
     !endpoint ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.hash ||
     !(
       endpoint.protocol === 'https:' ||
       (endpoint.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname))
@@ -188,17 +192,26 @@ function start() {
     },
     async shutdown() {},
   }
-  env.OTEL_BSP_SCHEDULE_DELAY ??= '250'
-  const sdk = new NodeSDK({
-    serviceName: service,
-    autoDetectResources: false,
-    metricReaders: [],
-    logRecordProcessors: [],
-    instrumentations,
-    traceExporter: exporter,
-  })
-  sdk.start()
-  process.once('beforeExit', () => sdk.shutdown().catch(() => {}))
-  return sdk
+  const delay = env.OTEL_BSP_SCHEDULE_DELAY
+  try {
+    env.OTEL_BSP_SCHEDULE_DELAY ??= '250'
+    const provider = new NodeSDK({
+      serviceName: service,
+      autoDetectResources: false,
+      metricReaders: [],
+      logRecordProcessors: [],
+      instrumentations,
+      traceExporter: exporter,
+    })
+    provider.start()
+    process.once('beforeExit', () => shutdown().catch(() => {}))
+    return provider
+  } finally {
+    if (delay === undefined) delete env.OTEL_BSP_SCHEDULE_DELAY
+  }
+}
+let closing
+export function shutdown() {
+  return (closing ??= sdk?.shutdown() ?? Promise.resolve())
 }
 export const sdk = start()
