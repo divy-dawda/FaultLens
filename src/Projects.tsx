@@ -211,6 +211,21 @@ export function Connection({
   const endpoint = location.origin + '/v1/traces'
   function snippet(secret: string) {
     const name = service || 'checkout-api'
+    if (format === 'Express')
+      return [
+        "import mongoose from 'mongoose'",
+        "import { connectFaultLens } from './faultlens-express.mjs'",
+        '',
+        '// After creating app, before registering routes',
+        'connectFaultLens(app, {',
+        "  service: '" + name + "',",
+        "  endpoint: '" + endpoint + "',",
+        '  mongo: mongoose.connection,',
+        '})',
+        '',
+        '// Add this option to your existing database connection',
+        'await mongoose.connect(uri, { monitorCommands: true })',
+      ].join('\n')
     if (format === 'Collector')
       return [
         'exporters:',
@@ -362,7 +377,7 @@ export function Connection({
         2. Configure OpenTelemetry
       </h4>
       <div className="tabs">
-        {['Environment', 'Node.js', 'Collector'].map((x) => (
+        {['Environment', 'Express', 'Node.js', 'Collector'].map((x) => (
           <button key={x} aria-pressed={format === x} onClick={() => choose(x)}>
             {x}
           </button>
@@ -384,6 +399,22 @@ export function Connection({
           Set these variables on a service with an OTLP/HTTP JSON exporter. Restart it and make a
           request.
         </p>
+      ) : format === 'Express' ? (
+        <>
+          <p>
+            <a className="link" download href="/faultlens-express.mjs">
+              Download the Express connector
+            </a>{' '}
+            next to your app file. Use Node.js 22.14+ and set FAULTLENS_KEY on the server. Replace any
+            previous FaultLens middleware.
+          </p>
+          <p>
+            MongoDB commands and Cloudinary requests appear as dependencies after you use them.{' '}
+            <a href="/docs/express" className="link" target="_blank" rel="noreferrer">
+              Setup guide
+            </a>
+          </p>
+        </>
       ) : format === 'Collector' ? (
         <p>
           Add this exporter to your Collector and include otlphttp/faultlens in the traces pipeline. Use
@@ -406,7 +437,7 @@ export function Connection({
         <Copy />
         {copied === 'snippet'
           ? 'Copied'
-          : token && format !== 'Node.js'
+          : token && format !== 'Node.js' && format !== 'Express'
             ? 'Copy configuration with key'
             : 'Copy snippet'}
       </button>

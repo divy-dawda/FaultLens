@@ -38,7 +38,17 @@ import {
   Activity,
   Radio,
 } from 'lucide-react'
-import { type Incident, type Trace, type Service, latency, time, useFeed, download } from './model'
+import {
+  type Incident,
+  type Trace,
+  type Service,
+  latency,
+  time,
+  useFeed,
+  download,
+  serviceType,
+  dependencyFailed,
+} from './model'
 import { Metrics, TraceTable, MapPanel, AlertPanel } from './Overview'
 import '@fontsource-variable/inter'
 import './style.css'
@@ -281,7 +291,7 @@ function App({ account }: { account: Account }) {
   const [modal, setModal] = useState(''),
     [selected, select] = useState<Incident>(),
     [trace, setTrace] = useState<Trace>()
-  const [service, setService] = useState<Service>(),
+  const [selectedService, setService] = useState<Service>(),
     [query, search] = useState(''),
     [filter, setFilter] = useState('All')
   const [notice, notify] = useState('')
@@ -368,6 +378,7 @@ function App({ account }: { account: Account }) {
       </div>
     )
   const active = d.incidents.filter((i) => !i.end)
+  const service = d.services.find((s) => s.name === selectedService?.name) ?? selectedService
   const cacheReady = d.baselines.some(
     (b) => b.service === 'Redis' && b.operation === 'GET catalog' && b.median !== null,
   )
@@ -375,7 +386,12 @@ function App({ account }: { account: Account }) {
   const match = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase())
   const traces = d.traces.filter(
     (t) =>
-      (filter === 'All' || t.root.error === (filter === 'Errors')) &&
+      (filter === 'All' ||
+        (filter === 'Dependency errors'
+          ? dependencyFailed(t)
+          : filter === 'Errors'
+            ? t.root.error
+            : !t.root.error && !dependencyFailed(t))) &&
       match([t.id, ...t.spans.map((s) => s.name + ' ' + s.service)].join(' ')),
   )
   const setup = (
@@ -455,7 +471,7 @@ function App({ account }: { account: Account }) {
         />
       </label>
       <select aria-label="Filter requests" value={filter} onChange={(e) => setFilter(e.target.value)}>
-        {['All', 'Errors', 'Successful'].map((f) => (
+        {['All', 'Errors', 'Dependency errors', 'Successful'].map((f) => (
           <option key={f}>{f}</option>
         ))}
       </select>
@@ -647,7 +663,14 @@ function App({ account }: { account: Account }) {
                     {d.services.map((s) => (
                       <button className="card" key={s.name} onClick={() => details(s)}>
                         <i className={s.state} />
-                        {s.name}
+                        <span>
+                          {s.name}
+                          {s.type && (
+                            <small className="dependencyMeta">
+                              {serviceType(s)} · {s.count} calls · {s.errors} failed
+                            </small>
+                          )}
+                        </span>
                         <small>{latency(s.ms)} P95</small>
                       </button>
                     ))}
@@ -866,8 +889,9 @@ function App({ account }: { account: Account }) {
                 <i className={service.state} /> {service.name}
               </h3>
               <p>
-                {service.state} · {latency(service.ms)} P95 · {service.count.toLocaleString()} spans in{' '}
-                {minutes} min
+                {serviceType(service)} · {service.state} · {latency(service.ms)} P95 ·{' '}
+                {service.count.toLocaleString()} {service.type ? 'calls' : 'spans'} in {minutes} min ·{' '}
+                {service.errors} failed ({((service.errors / service.count) * 100).toFixed(1)}%)
               </p>
               <h4>Latency baselines</h4>
               {d.baselines

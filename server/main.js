@@ -261,11 +261,15 @@ const app = http.createServer(async (req, res) => {
     }
     const file =
       page === '/app' ? '/app.html' : docs ? page + '/index.html' : page === '' ? '/index.html' : path
-    if (!docs && !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg)$/.test(file))
+    if (
+      !docs &&
+      !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg|faultlens-express\.mjs)$/.test(file)
+    )
       return reply(404, {})
     const types = {
       html: 'text/html',
       js: 'text/javascript',
+      mjs: 'text/javascript',
       css: 'text/css',
       woff2: 'font/woff2',
       svg: 'image/svg+xml',

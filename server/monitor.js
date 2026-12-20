@@ -2,6 +2,56 @@ import { Detector } from './detector.js'
 export { diagnose } from './detector.js'
 const clean = (v) => (typeof v === 'string' ? v.slice(0, 160) : '')
 const p95 = (a) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1] || 0
+const databases = new Map([
+  ['mongodb', 'MongoDB'],
+  ['postgresql', 'PostgreSQL'],
+  ['mysql', 'MySQL'],
+  ['redis', 'Redis'],
+  ['sqlite', 'SQLite'],
+])
+
+// A client span usually has the application's resource. Project known targets
+// onto the graph without saving statements, URLs, credentials or error bodies.
+function dependency(s) {
+  if (s.kind !== 3 && s.kind !== 'SPAN_KIND_CLIENT') return
+  const attrs = new Map((s.attributes || []).map(({ key, value }) => [key, value]))
+  const str = (key) => clean(attrs.get(key)?.stringValue)
+  const db = databases.get((str('db.system.name') || str('db.system')).toLowerCase())
+  const failed = s.status?.code === 2
+  if (db) {
+    const op = str('db.operation.name') || str('db.operation')
+    const name = /^[a-zA-Z]{1,32}$/.test(op) ? op : 'query'
+    return {
+      service: db,
+      type: 'database',
+      name,
+      error: failed,
+      message: failed ? db + ' ' + name + ' failed' : '',
+    }
+  }
+  const host = (str('server.address') || str('net.peer.name')).toLowerCase()
+  const media = /^api(?:-eu|-ap)?\.cloudinary\.com$/.test(host)
+  const peer = str('peer.service')
+  const verb = str('http.request.method') || str('http.method')
+  if (
+    !/^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS|HTTP)$/.test(verb) ||
+    (!media && !/^[a-zA-Z0-9._-]{1,100}$/.test(peer))
+  )
+    return
+  const action = str('faultlens.action')
+  const name =
+    media && /^(upload|destroy|rename|explicit|tags|resources|ping)$/.test(action)
+      ? verb + ' ' + action
+      : verb
+  const status = Number(
+    (attrs.get('http.response.status_code') || attrs.get('http.status_code'))?.intValue,
+  )
+  const error = failed || (status >= 400 && status <= 599)
+  const code = status >= 400 && status <= 599 ? 'HTTP ' + status : clean(s.status?.message)
+  const message = !error ? '' : /^HTTP [45]\d\d$/.test(code) ? code : 'External request failed'
+  return { service: media ? 'Cloudinary' : peer, type: 'api', name, error, message }
+}
+
 export function decode(payload) {
   const spans = []
   for (const resource of payload.resourceSpans) {
@@ -31,6 +81,7 @@ export function decode(payload) {
           name: clean(s.name),
           error: s.status?.code === 2,
           message: clean(s.status?.message),
+          ...dependency(s),
         })
       }
   }
@@ -97,7 +148,8 @@ export class Monitor {
         !t.evaluated &&
         !t.root.parent &&
         now - t.updated >= this.settleMs &&
-        t.root.start >= now - 60000
+        // A video upload can spend more than a minute in the external API.
+        t.root.start + t.root.ms >= now - 60000
       ) {
         ready.push(t)
       }
@@ -145,8 +197,11 @@ export class Monitor {
       }
       recent.push(t)
       for (const s of t.spans) {
-        if (!services.has(s.service)) services.set(s.service, [])
-        services.get(s.service).push(s.ms)
+        if (!services.has(s.service)) services.set(s.service, { times: [], errors: 0 })
+        const summary = services.get(s.service)
+        summary.times.push(s.ms)
+        if (s.type) summary.type = s.type
+        if (s.error) summary.errors++
         if (age < 10000) {
           if (!latest.has(s.service)) latest.set(s.service, [])
           latest.get(s.service).push(s.ms)
@@ -173,8 +228,10 @@ export class Monitor {
       ),
       previous: stats(previous, width),
       history: buckets.map((b) => stats(b, width / 36)),
-      services: Array.from(services, ([name, times]) => ({
+      services: Array.from(services, ([name, { times, errors, type }]) => ({
         name,
+        type,
+        errors,
         ms: p95(times),
         liveMs: latest.has(name) ? p95(latest.get(name)) : null,
         count: times.length,

@@ -30,6 +30,19 @@ docker compose up --build -d --wait
 npm run smoke -- http://localhost:4174
 ```
 
+## Automatic Express dependency monitoring
+
+Use **Projects → Connect → Express** to download the [Node.js connector](public/faultlens-express.mjs).
+Replace the earlier request middleware and use the existing server-side `FAULTLENS_KEY`.
+Pass your Mongoose connection and enable `monitorCommands: true` when connecting. Cloudinary API
+requests are detected automatically. Add other exact HTTP hostnames to `apiHosts`.
+See the [Express guide](https://divy-dawda.github.io/FaultLens/docs/express/) for configuration and limits.
+
+Each completed request produces one OTLP JSON batch with linked client spans. The overview counts
+requests once. Dependency cards count individual calls, including failures handled by the app.
+The receiver also recognizes OTLP client spans with MongoDB database attributes or Cloudinary
+server addresses. Use HTTP method and `peer.service` for other named external APIs.
+
 ## Hosted demo and application
 
 GitHub Pages publishes the landing page, browser demo and guides. The static build has no database access. To link it to a running workspace, set the Actions repository variable `FAULTLENS_WORKSPACE_URL` to the verified HTTPS origin without a trailing slash and rerun **Public website**. The default static build links to self-hosting instructions.

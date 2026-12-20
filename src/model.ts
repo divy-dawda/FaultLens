@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 export type Span = {
+  type?: 'database' | 'api'
   service: string
   id: string
   parent: string
@@ -10,6 +11,9 @@ export type Span = {
   message: string
 }
 export type Trace = { id: string; root: Span; spans: Span[]; seed: boolean }
+export const dependencyFailed = (t: Trace) => t.spans.some((s) => s.type && s.error)
+export const serviceType = (s: Service) =>
+  s.type === 'database' ? 'Database' : s.type === 'api' ? 'External API' : 'Service'
 type Baseline = { median: number | null; limit: number; samples: number; operation: string }
 export type ReplayEvent = {
   at: number
@@ -22,6 +26,8 @@ export type ReplayEvent = {
   traceId: string
 }
 export type Service = {
+  type?: Span['type']
+  errors: number
   name: string
   ms: number
   liveMs: number | null

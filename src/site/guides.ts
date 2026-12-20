@@ -131,6 +131,49 @@ await provider.shutdown()`,
     ],
   },
   {
+    slug: 'express',
+    group: 'Connect',
+    title: 'Express dependencies',
+    intro:
+      'Trace MongoDB commands, Cloudinary operations and selected external API calls inside each Express request.',
+    sections: [
+      {
+        title: 'Install the connector',
+        text: 'In your workspace, open Projects, Connect, then Express. Download faultlens-express.mjs next to your Express app file. It uses Node.js 22.14 or newer and needs no additional packages. Set FAULTLENS_KEY to your project ingestion key in the backend environment.',
+        note: 'Keep the key out of frontend code and source control. Remove the earlier FaultLens request middleware to avoid counting requests twice.',
+      },
+      {
+        title: 'Connect Express and Mongoose',
+        text: 'Load your environment before calling connectFaultLens. Register it before your routes. Use your own FaultLens endpoint and service name. Pass the Mongoose connection or a MongoClient, then enable command monitoring in your existing connection options.',
+        language: 'JavaScript',
+        code: `import express from 'express'
+import mongoose from 'mongoose'
+import { connectFaultLens } from './faultlens-express.mjs'
+
+const app = express()
+connectFaultLens(app, {
+  service: 'youplay-api',
+  endpoint: 'http://127.0.0.1:4173/v1/traces',
+  mongo: mongoose.connection,
+  mounts: ['/api/v1/videos', '/api/v1/users'],
+  apiHosts: ['api.example.com']
+})
+await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
+        note: 'Use HTTPS outside localhost. The optional mounts list preserves fixed router prefixes. Omit mongo and the database connection if you only want HTTP tracing.',
+      },
+      {
+        title: 'Check the service map',
+        text: 'Load a video list that queries MongoDB. For Cloudinary, use a feature that calls its API from the backend, such as an avatar upload. Open Service map and select each dependency for call count, failure rate and P95 latency. In Traces, filter by Dependency errors to find failures even when the parent request succeeded.',
+        note: 'A health check, a cached response or a browser loading media directly from a CDN may make no backend dependency calls.',
+      },
+      {
+        title: 'Coverage and privacy',
+        text: 'The connector observes MongoDB driver commands and Node HTTP, HTTPS and fetch calls made during a request. Cloudinary API hosts are included automatically. Add other exact hostnames to apiHosts. It sends route templates, operation labels, selected service names, timing and failure status. It omits database arguments, documents, headers, full URLs, file contents and exception text.',
+        note: 'Each response exports up to 127 completed dependency calls plus its own span. Background work and failures before a driver command starts are outside this trace. Busy exporters can drop traces and back off after rate limits.',
+      },
+    ],
+  },
+  {
     slug: 'projects',
     group: 'Connect',
     title: 'Projects and keys',

@@ -786,6 +786,16 @@ footer {
 .serviceGrid small {
   margin-left: auto;
 }
+.serviceGrid .dependencyMeta {
+  display: block;
+  margin: 5px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.serviceGrid button > span {
+  text-align: left;
+}
 .filters label {
   display: flex;
   align-items: center;

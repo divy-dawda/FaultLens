@@ -8,6 +8,7 @@ import {
   Boxes,
   Maximize2,
   Globe,
+  Cloud,
   Package,
   ShoppingCart,
   Users,
@@ -19,7 +20,17 @@ import {
   CheckCircle2,
   ChevronRight,
 } from 'lucide-react'
-import { type Snapshot, type Incident, type Trace, type Service, age, time, latency } from './model'
+import {
+  type Snapshot,
+  type Incident,
+  type Trace,
+  type Service,
+  age,
+  time,
+  latency,
+  dependencyFailed,
+  serviceType,
+} from './model'
 
 function Spark({ values, color, index }: { values: number[]; color: string; index: number }) {
   const min = Math.min(...values),
@@ -177,13 +188,20 @@ export function MapPanel({
     ]
   }
   function node(s: Service) {
-    const Icon = Object.hasOwn(icons, s.name) ? icons[s.name] : Server
+    const Icon =
+      s.type === 'database'
+        ? Database
+        : s.type === 'api'
+          ? Cloud
+          : Object.hasOwn(icons, s.name)
+            ? icons[s.name]
+            : Server
     return (
       <button
         key={s.name}
         className={'node ' + s.state}
         onClick={() => select(s)}
-        title={s.name + ' · ' + s.state + ' · P95 over 10 seconds'}
+        title={s.name + ' · ' + serviceType(s) + ' · ' + s.state + ' · P95 over 10 seconds'}
       >
         <b>
           <Icon size={19} />
@@ -406,9 +424,13 @@ export function TraceTable({
                 </td>
                 <td>{t.root.name}</td>
                 <td>
-                  <span className={'tag ' + (t.root.error ? 'red' : 'green')}>
+                  <span
+                    className={
+                      'tag ' + (t.root.error ? 'red' : dependencyFailed(t) ? 'yellow' : 'green')
+                    }
+                  >
                     <i />
-                    {t.root.error ? 'Error' : 'OK'}
+                    {t.root.error ? 'Error' : dependencyFailed(t) ? 'Dependency error' : 'OK'}
                   </span>
                 </td>
                 <td>
