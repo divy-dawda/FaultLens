@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { Monitor } from '../server/monitor.js'
 import { Database } from '../server/storage.js'
 import { bounds } from '../server/detector.js'
+import { analyze } from '../src/diagnosis.js'
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'faultlens-test-'))
@@ -73,6 +74,8 @@ test('SQLite restores learned limits, partial runs, evidence, replay, recovery a
   m.add(pending)
   m.tick(Date.now() + 1000)
   assert.equal(m.incidents[0].hits, 19)
+  assert.equal(analyze(m.incidents[0]).id, 'cache')
+  assert.match(analyze(m.incidents[0]).facts.join(' '), /median was 40 ms/)
   assert.equal(m.traces.size, 49)
   for (let n = 0; n < 4; n++) send(m, 40, false, 'different')
   assert.equal(m.incidents[0].end, undefined)

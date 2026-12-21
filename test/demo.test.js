@@ -4,6 +4,7 @@ import http from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Monitor, decode } from '../server/monitor.js'
 import { startDemo } from '../server/demo.js'
+import { analyze } from '../src/diagnosis.js'
 
 test(
   'real demo HTTP calls export OTLP traces, detect a timeout and recover',
@@ -42,6 +43,7 @@ test(
     await until(() => store.incidents.some((i) => i.service === 'PostgreSQL'))
     const incident = store.incidents.find((i) => i.service === 'PostgreSQL')
     assert.deepEqual(incident.path, ['API Gateway', 'Users', 'PostgreSQL'])
+    assert.equal(analyze(incident).id, 'db-timeout')
     demo.fault = 'none'
     await until(() => incident.end)
     assert.equal(store.snapshot(1).services.length, 7)

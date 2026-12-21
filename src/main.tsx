@@ -54,6 +54,7 @@ import { Metrics, TraceTable, MapPanel, AlertPanel } from './Overview'
 import '@fontsource-variable/inter'
 import './style.css'
 import { Detection, Replay } from './Replay'
+import { Analysis } from './Analysis'
 import { Dependencies } from './Dependencies'
 import { AlertSettings } from './AlertSettings'
 
@@ -783,7 +784,7 @@ function App({ account }: { account: Account }) {
                       )}
                       <button
                         className="outline"
-                        onClick={() => (page === 6 ? download(i) : incident(i))}
+                        onClick={() => (page === 6 ? download(i, d.incidents) : incident(i))}
                       >
                         {page === 6 ? (
                           <>
@@ -1029,28 +1030,30 @@ function App({ account }: { account: Account }) {
                 {time(item.start)} – {item.end ? time(item.end) : 'Ongoing'} · {item.hits} affected
                 requests
               </p>
-              <div className="reason">
-                <div>
-                  <Activity size={16} />
-                  Probable root cause
+              <Analysis key={item.id} item={item} incidents={d.incidents}>
+                <div className="reason">
+                  <div>
+                    <Activity size={16} />
+                    Probable root cause
+                  </div>
+                  <p>{item.detection.evidence?.detail || item.reason}</p>
                 </div>
-                <p>{item.detection.evidence?.detail || item.reason}</p>
-              </div>
-              <button className="primary wide" onClick={() => replay(item)}>
-                <Play />
-                Replay incident
-              </button>
-              <Detection item={item} />
-              <h4>Request path</h4>
-              <p>{item.path.join(' → ')}</p>
-              <Waterfall t={item.trace} />
+                <Detection item={item} />
+                <h4>Request path</h4>
+                <p>{item.path.join(' → ')}</p>
+                <Waterfall t={item.trace} />
+              </Analysis>
               <div className="actions">
-                <button className="outline" onClick={() => download(item)}>
+                <button className="primary" onClick={() => replay(item)}>
+                  <Play />
+                  Replay incident
+                </button>
+                <button className="outline" onClick={() => download(item, d.incidents)}>
                   <Download />
                   Report
                 </button>
                 {demo && !item.end && d.fault !== 'none' && (
-                  <button className="primary" onClick={() => apply('none')}>
+                  <button className="outline" onClick={() => apply('none')}>
                     <RotateCcw />
                     Restore system
                   </button>

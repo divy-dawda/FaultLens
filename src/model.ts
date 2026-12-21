@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { analysisReport } from './diagnosis'
 export type Span = {
   type?: 'database' | 'api' | 'cache' | 'messaging' | 'rpc'
   service: string
@@ -62,6 +63,7 @@ export type Incident = {
   trace: Trace
   events: ReplayEvent[]
   detection: Baseline & {
+    spanId?: string
     rule: string
     explanation: string
     observed: number
@@ -133,7 +135,7 @@ export function useFeed(source: string, minutes: number, paused: boolean, userId
   const data = frame?.source === source && frame.data.minutes === minutes ? frame.data : undefined
   return { data, live }
 }
-export function download(i: Incident) {
+export function download(i: Incident, incidents: Incident[]) {
   const stamp = (t: number) => new Date(t).toISOString()
   const text = [
     '# FaultLens incident report',
@@ -147,6 +149,8 @@ export function download(i: Incident) {
     i.service + ' — ' + i.reason,
     'Affected requests observed: ' + i.hits,
     'Path: ' + i.path.join(' → '),
+    '',
+    ...analysisReport(i, incidents),
     '',
     '## Detection',
     i.detection.rule + ' — ' + i.detection.explanation,

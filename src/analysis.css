@@ -1,0 +1,112 @@
+dialog:has(.investigation) {
+  width: min(94vw, 650px);
+}
+.investigationTabs {
+  display: flex;
+  padding: 4px;
+  border-radius: 10px;
+  background: #eef3f7;
+  margin-bottom: 16px;
+}
+.investigationTabs button {
+  flex: 1;
+  font-size: 13px;
+  min-height: 36px;
+  color: #455570;
+  border-radius: 7px;
+}
+.investigationTabs svg,
+.advice svg {
+  height: 17px;
+  width: 17px;
+  flex-shrink: 0;
+}
+.investigationTabs button[aria-pressed='true'] {
+  color: #006b61;
+  background: white;
+  box-shadow: 0 1px 4px #1c365c22;
+}
+.hypothesis {
+  background: #effbf8;
+  border: 1px solid #c1e9df;
+  padding: 16px;
+  border-radius: 11px;
+  color: #164941;
+}
+.hypothesis.uncertain {
+  background: #f5f7fb;
+  border-color: var(--line);
+  color: #33445c;
+}
+.hypothesis .between {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hypothesis strong {
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.hypothesis span {
+  font-size: 11px;
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid #16384020;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.dialogBody .hypothesis p {
+  margin: 4px 0 8px;
+  color: inherit;
+  font-weight: 550;
+}
+.hypothesis ul {
+  margin: 0;
+  padding-left: 17px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.hypothesis li + li {
+  margin-top: 3px;
+}
+.advice section {
+  display: flex;
+  gap: 11px;
+  margin-top: 18px;
+}
+.advice svg {
+  color: var(--teal);
+}
+.dialogBody .advice p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #465572;
+}
+.modelNote {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #566883;
+  margin-top: 18px;
+}
+.modelNote a {
+  color: #00756a;
+  font-weight: 600;
+}
+.investigation + .actions {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .investigationTabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .investigation + .actions button {
+    padding: 0 10px;
+    flex-grow: 1;
+    font-size: 12px;
+  }
+}

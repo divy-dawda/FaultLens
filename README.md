@@ -206,6 +206,12 @@ Review what the agent transmits before connecting real traffic. Use SDK or Colle
 
 The [language integration check](.github/workflows/checks.yml) runs a Python Flask request against a Java HTTP service that returns 503, verifies their shared trace in an in-memory project, then checks the Go example. These runtimes are only needed to run the relevant examples and integration checks.
 
+## AI-assisted root cause analysis
+
+Open **Incidents → Investigate → AI analysis** to review a hypothesis, what to check, a proposed fix and how to verify recovery. **Trace & evidence** shows the triggering request. The same analysis appears in Markdown reports. [Walkthrough](https://divy-dawda.github.io/FaultLens/docs/analysis/)
+
+The detector selects a span. A local weighted three-nearest-neighbors classifier matches it to labeled examples in `src/runbooks.js`. It compares binary term-frequency vectors weighted by inverse document frequency using cosine similarity. Weak or ambiguous matches fall back to evidence collection. Suggested actions come from the matched guide. The model needs no paid API, sends no telemetry to an AI service and cannot apply changes. Treat matches as hypotheses. The history count compares earlier retained incidents for the same service, operation and type in the selected project.
+
 ## Incident alerts
 
 Open a private project and select **Incidents → Alert settings**. Choose the verified owner’s email, a Slack incoming webhook or a Discord webhook. Select incident types, minimum affected requests and minimum latency at detection. Save, then use **Send test** to check a destination you control. All channels start disabled. [Setup guide and limits](https://divy-dawda.github.io/FaultLens/docs/alerts/)

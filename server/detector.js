@@ -312,6 +312,7 @@ export class Detector {
         trace: structuredClone(t),
         events: events.sort((a, b) => a.at - b.at),
         detection: {
+          spanId: cause.id,
           rule,
           explanation,
           ...baseline,

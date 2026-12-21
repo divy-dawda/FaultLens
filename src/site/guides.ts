@@ -375,6 +375,39 @@ await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
     ],
   },
   {
+    slug: 'analysis',
+    group: 'Investigate',
+    title: 'AI-assisted analysis',
+    intro:
+      'Open an incident to see a likely failure pattern, evidence from the triggering trace and a suggested fix to verify.',
+    sections: [
+      {
+        title: 'Investigate an incident',
+        text: 'Open Incidents and select Investigate. The AI analysis view explains what to check, suggests a change and lists signals to watch afterward. Use Trace & evidence to inspect the original detector rule, request path and individual spans. Replay shows the sequence of events.',
+        note: 'The analysis is advisory. FaultLens never applies fixes, changes your code or retries a failed operation.',
+      },
+      {
+        title: 'Try a payment failure',
+        text: 'In Demo store, open Fault lab and choose Payment outage. Investigate the Payments incident. The HTTP 503 points to a server-side failure. Check which service reported it first. A release regression or an unavailable provider would require additional evidence. Select Restore system to stop the simulated outage.',
+      },
+      {
+        title: 'How the model works',
+        text: 'The detector selects the likely failing operation. A small nearest-neighbor classifier in your browser compares the triggering span with labeled failure examples using weighted word similarity. It uses the dependency type, error category, HTTP status and repeated calls when available. The three nearest examples vote on a troubleshooting guide. Checks and fixes are written in advance.',
+        note: 'No external AI service, API key or model download is required. Your traces stay within your FaultLens installation and browser. The model uses fixed examples and does not train on customer incidents.',
+      },
+      {
+        title: 'Interpret the evidence',
+        text: 'Specific signal indicates a recognizable error or repeated call pattern. Dependency type indicates broader guidance. Mixed signals means another operation under the same caller failed. Limited evidence means the match was unclear. These labels describe evidence, not probabilities.',
+        note: 'For latency incidents, compare the observed duration against the threshold at detection. Repeated calls count overlapping time once. The history count covers earlier retained incidents in the selected project with the same service, operation and incident type. Similar symptoms can have different causes.',
+      },
+      {
+        title: 'Verify and share',
+        text: 'Compare a healthy trace with the incident before making changes. Test the proposed fix in a controlled environment. Check the same operation under comparable load after the change. The Markdown report includes the analysis and original evidence. Review service names, messages and identifiers before sharing it.',
+        link: ['Review detector rules', '/docs/detection'],
+      },
+    ],
+  },
+  {
     slug: 'alerts',
     group: 'Investigate',
     title: 'Incident alerts',

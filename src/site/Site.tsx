@@ -130,9 +130,9 @@ const features = [
   },
   {
     icon: ChartNoAxesCombined,
-    title: 'Spot unusual latency',
-    body: 'Compare requests with the usual timing for each operation. See which service likely caused a slowdown.',
-    link: 'detection',
+    title: 'Investigate with AI',
+    body: 'See what likely went wrong, check the trace evidence and review suggested fixes in your browser.',
+    link: 'analysis',
   },
   {
     icon: History,
