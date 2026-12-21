@@ -212,7 +212,8 @@ await provider.shutdown()`,
     sections: [
       {
         title: 'Install once per service',
-        text: 'Open Projects, select Connect, then Node SDK. Install the package from npm in your backend folder using Node.js 22.14 or newer. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry.',
+        text: 'Open Projects, select Connect, then Node SDK. Install the package from npm in your backend folder using Node.js 22.15 or newer. For source locations use the versioned archive in the GitHub guide instead. Remove any earlier FaultLens middleware or OpenTelemetry startup hook to prevent duplicate telemetry.',
+        link: ['Connect GitHub source locations', '/docs/github'],
         language: 'Shell',
         code: sdkInstall,
         note:
@@ -252,6 +253,7 @@ await provider.shutdown()`,
       },
       {
         title: 'Investigate an incident',
+        link: ['Trace a failure back to GitHub', '/docs/github'],
         text: 'The detector compares operations with their learned latency thresholds. For competing signals it favors repeated failures and delays that exceed their usual limits by a larger factor. It groups repeated calls to the same operation under one caller and counts overlapping time once. Review the triggering trace to confirm the probable cause. A dependency error can be handled without failing the request.',
       },
     ],
@@ -404,6 +406,57 @@ await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
         title: 'Verify and share',
         text: 'Compare a healthy trace with the incident before making changes. Test the proposed fix in a controlled environment. Check the same operation under comparable load after the change. The Markdown report includes the analysis and original evidence. Review service names, messages and identifiers before sharing it.',
         link: ['Review detector rules', '/docs/detection'],
+      },
+    ],
+  },
+  {
+    slug: 'github',
+    group: 'Investigate',
+    title: 'GitHub source locations',
+    intro:
+      'Follow an incident from the triggering span to a recorded file, function and line at the deployed Git revision. Link each service separately.',
+    sections: [
+      {
+        title: 'Link a repository',
+        text: 'Open a private project and choose Settings → GitHub repositories. Enter the application service name exactly as it appears in your telemetry, such as youplay-api, and its GitHub URL or owner/repository. Select Link repository. For a dependency like Cloudinary, link the backend that made the call.',
+        note: 'Linking stores the repository name for this project. It does not grant FaultLens access to your GitHub account. You can update the link or remove it here. Existing source locations remain in recorded traces.',
+      },
+      {
+        title: 'Enable Node.js source tracking',
+        text: 'Use Node.js 22.15 or newer. Install the source-enabled archive from your FaultLens server in the backend folder. This updates the existing faultlens-node installation. The original npm release 0.1.0 lacks source capture. Keep your existing service name, endpoint and key.',
+        language: 'Shell',
+        code: 'npm install https://faultlens-production.up.railway.app' + sdkArchive,
+      },
+      {
+        title: 'Identify the deployed code',
+        text: 'Set FAULTLENS_SOURCE_ROOT to the repository root at runtime. A dot works when the service starts in the repository root. Use the parent directory for a service started one directory below it. Run git rev-parse HEAD in the checkout used to build the service and replace the placeholder with that full SHA. When available, the SDK reads RAILWAY_GIT_COMMIT_SHA or GITHUB_SHA automatically if FAULTLENS_COMMIT_SHA is unset.',
+        language: 'Backend environment',
+        code: 'FAULTLENS_SOURCE_ROOT=.\nFAULTLENS_COMMIT_SHA=FULL_40_CHARACTER_SHA',
+        note: 'Refresh the revision on each deploy. Uncommitted changes, bundled files, missing source maps and mismatched builds can produce misleading lines. Never guess a revision from the current branch.',
+      },
+      {
+        title: 'Capture the application frame',
+        text: 'Start the service with the preload. The SDK inspects supported outgoing calls while the application stack is available. For compiled applications, generate and deploy source maps. In an existing error handler you can also import recordError from faultlens-node and call recordError(error) inside an active request before continuing normal error handling.',
+        code: 'node --enable-source-maps --env-file=.env --import faultlens-node/register server.js',
+        language: 'Shell',
+        note: 'Stack inspection is opt-in and adds overhead. The SDK sends relative source paths, line numbers, available function names and revision. It omits stack text and source contents. Avoid secrets in filenames and function names.',
+      },
+      {
+        title: 'Connect other OpenTelemetry SDKs',
+        text: 'Set vcs.ref.head.revision on the resource and code.file.path, code.line.number and optionally code.function.name on the relevant span. Use repository-relative paths. For absolute paths, supply faultlens.source.root on the resource. FaultLens can also extract supported Node and Python frames from exception.stacktrace events. Scrub sensitive telemetry before export.',
+        link: [
+          'OpenTelemetry code attributes',
+          'https://opentelemetry.io/docs/specs/semconv/registry/attributes/code/',
+        ],
+      },
+      {
+        title: 'Review the line and file history',
+        text: 'Trigger a new incident in a test environment. Choose Incidents → Investigate → Code. An exception frame points into a reported stack. A call site identifies where the application invoked a dependency. A caller frame is a fallback from a parent span. Older incidents without source data cannot be reconstructed.',
+        note: 'Use Open on GitHub for private repositories. Preview public code sends the repository, path and revision directly from your browser to GitHub without credentials. It shows up to seven lines and three file commits at that revision. The newest available patch is checked for an added or modified line. A match is a clue, not proof of cause. GitHub limits, missing patches or files over 1 MiB may prevent a preview. Reports include location metadata and links, never fetched code.',
+        link: [
+          'GitHub file history API',
+          'https://docs.github.com/en/rest/commits/commits#list-commits',
+        ],
       },
     ],
   },

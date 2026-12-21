@@ -93,6 +93,18 @@ for (const open of [true, false]) {
     const a = await request('/api/projects', { name: 'Checkout' }, one.cookie, '', 201)
     const b = await request('/api/projects', { name: 'Inventory' }, one.cookie, '', 201)
     assert.notEqual(a.token, b.token)
+    const repoPath = '/api/projects/' + a.id + '/repository'
+    const link = { service: 'shop', repo: 'https://github.com/example/shop.git' }
+    await request(repoPath, link, '', a.token, 401)
+    await request(repoPath, link, two.cookie, '', 404)
+    await request('/api/projects/demo/repository', link, one.cookie, '', 404)
+    await request(repoPath, { ...link, repo: 'https://example.invalid/owner/repo' }, one.cookie, '', 400)
+    await request(repoPath, link, one.cookie)
+    const linked = (await request('/api/workspace', null, one.cookie)).projects
+    assert.deepEqual(linked.find((p) => p.id === a.id).repositories, [
+      { service: 'shop', repo: 'example/shop' },
+    ])
+    assert.deepEqual(linked.find((p) => p.id === b.id).repositories, [])
     const alerts = '/api/projects/' + a.id + '/alerts'
     const preferences = {
       action: 'save',
@@ -264,6 +276,7 @@ for (const open of [true, false]) {
         assert.equal(stored.db.prepare('SELECT id FROM projects WHERE id=?').get(id), undefined)
         assert.equal(stored.db.prepare('SELECT id FROM ingest_keys WHERE project=?').get(id), undefined)
         assert.equal(stored.db.prepare('SELECT id FROM traces WHERE source=?').get(id), undefined)
+        assert.equal(stored.db.prepare('SELECT 1 FROM repositories WHERE project=?').get(id), undefined)
         for (const table of ['alert_routes', 'alert_settings', 'alert_jobs', 'alert_usage'])
           assert.equal(
             stored.db.prepare('SELECT 1 FROM ' + table + ' WHERE project=?').get(id),

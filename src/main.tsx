@@ -55,6 +55,7 @@ import '@fontsource-variable/inter'
 import './style.css'
 import { Detection, Replay } from './Replay'
 import { Analysis } from './Analysis'
+import { Repositories } from './Source'
 import { Dependencies } from './Dependencies'
 import { AlertSettings } from './AlertSettings'
 
@@ -303,6 +304,7 @@ function App({ account }: { account: Account }) {
     [query, search] = useState(''),
     [filter, setFilter] = useState('All')
   const [notice, notify] = useState('')
+  const [repoService, setRepoService] = useState('')
   const [target, setTarget] = useState('')
   // Preserve notification links through sign-in. Only select an owned project.
   useEffect(() => {
@@ -784,7 +786,9 @@ function App({ account }: { account: Account }) {
                       )}
                       <button
                         className="outline"
-                        onClick={() => (page === 6 ? download(i, d.incidents) : incident(i))}
+                        onClick={() =>
+                          page === 6 ? download(i, d.incidents, project?.repositories) : incident(i)
+                        }
                       >
                         {page === 6 ? (
                           <>
@@ -899,6 +903,18 @@ function App({ account }: { account: Account }) {
             ))}
           {modal === 'Inject fault' && lab}
           {modal === 'Getting started' && setup}
+          {modal === 'GitHub' && project && (
+            <Repositories project={project} account={account} service={repoService} />
+          )}
+          {modal === 'Link repository' && project && item && (
+            <>
+              <Repositories project={project} account={account} service={repoService} />
+              <hr />
+              <button className="primary" onClick={() => incident(item)}>
+                Back to investigation
+              </button>
+            </>
+          )}
           {modal === 'Alert settings' && project && (
             <AlertSettings key={project.id} project={project} email={account.user.email} />
           )}
@@ -911,6 +927,26 @@ function App({ account }: { account: Account }) {
                 </button>
               </div>
               <hr />
+              {project && page !== 7 && (
+                <>
+                  <h3>GitHub</h3>
+                  <p>
+                    Connect source locations in {project.name} to the code deployed at the time of each
+                    incident.
+                  </p>
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      setRepoService('')
+                      setModal('GitHub')
+                    }}
+                  >
+                    <Plug />
+                    GitHub repositories
+                  </button>
+                  <hr />
+                </>
+              )}
               <h3>Incident alerts</h3>
               {project && page !== 7 ? (
                 <>
@@ -1030,7 +1066,16 @@ function App({ account }: { account: Account }) {
                 {time(item.start)} – {item.end ? time(item.end) : 'Ongoing'} · {item.hits} affected
                 requests
               </p>
-              <Analysis key={item.id} item={item} incidents={d.incidents}>
+              <Analysis
+                key={item.id}
+                item={item}
+                incidents={d.incidents}
+                project={project}
+                configure={(service) => {
+                  setRepoService(service)
+                  setModal('Link repository')
+                }}
+              >
                 <div className="reason">
                   <div>
                     <Activity size={16} />
@@ -1048,7 +1093,10 @@ function App({ account }: { account: Account }) {
                   <Play />
                   Replay incident
                 </button>
-                <button className="outline" onClick={() => download(item, d.incidents)}>
+                <button
+                  className="outline"
+                  onClick={() => download(item, d.incidents, project?.repositories)}
+                >
                   <Download />
                   Report
                 </button>

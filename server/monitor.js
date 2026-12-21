@@ -1,11 +1,13 @@
 import { dependency, linkedTrace } from './dependencies.js'
 import { Detector } from './detector.js'
+import { buildInfo, codeLocation } from './code.js'
 export { diagnose } from './detector.js'
 const clean = (v) => (typeof v === 'string' ? v.slice(0, 160) : '')
 const p95 = (a) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1] || 0
 export function decode(payload) {
   const spans = []
   for (const resource of payload.resourceSpans) {
+    const build = buildInfo(resource.resource?.attributes)
     const service =
       clean(resource.resource?.attributes?.find((a) => a.key === 'service.name')?.value?.stringValue) ||
       'unknown'
@@ -33,6 +35,7 @@ export function decode(payload) {
           server: s.kind === 2 || s.kind === 'SPAN_KIND_SERVER',
           error: s.status?.code === 2 || s.status?.code === 'STATUS_CODE_ERROR',
           message: clean(s.status?.message),
+          source: codeLocation(s, service, build),
           ...dependency(s),
         })
       }

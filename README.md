@@ -57,8 +57,13 @@ Run `npm run sdk:pack` to produce the archive and standalone compatibility downl
 The build checks the file list and CI installs the archive in a separate consumer project.
 Use a new version for changed releases. Test publication with
 `npm publish ./public/faultlens-node-<version>.tgz --dry-run --access public` using the new version.
-For a direct install of the first release, use
-`npm install https://faultlens-production.up.railway.app/faultlens-node-0.1.0.tgz`.
+For the first release, use `npm install faultlens-node@0.1.0`.
+
+### GitHub code-level investigation
+
+In a private project, use **Settings → GitHub repositories** to link a service name to its repository. Install the source-enabled SDK archive on Node.js 22.15+ with `npm install https://faultlens-production.up.railway.app/faultlens-node-0.2.0.tgz`. Set `FAULTLENS_SOURCE_ROOT` to the runtime repository root and `FAULTLENS_COMMIT_SHA` to the deployed commit. Keep the normal preload. For handled exceptions call `recordError(error)` from `faultlens-node` in an active request. [Setup for Node.js and other OpenTelemetry services](https://divy-dawda.github.io/FaultLens/docs/github/)
+
+In **Incidents → Investigate → Code**, review the recorded frame and open its pinned GitHub permalink. Optional public previews fetch source and file history directly from GitHub in the browser. Private links rely on the viewer’s GitHub access. Source collection adds stack inspection overhead. Check the reported revision, source maps and file path before drawing conclusions. Reports can include relative paths, function names and repository URLs.
 
 ### Lightweight Express alternative
 

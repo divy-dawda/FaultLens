@@ -1,7 +1,7 @@
 # FaultLens for Node.js
 
 Connect a Node.js backend to [FaultLens](https://faultlens-production.up.railway.app/docs/discovery)
-and discover dependencies as requests run. Supports CommonJS and ES modules on Node.js 22.14+.
+and discover dependencies as requests run. Supports CommonJS and ES modules on Node.js 22.15+.
 
 ## Install and connect
 
@@ -28,6 +28,12 @@ Keep credentials out of version control, frontend bundles and logs.
 Exercise a route that queries a database or calls an API. Open **Dependencies** and **Traces** in
 the same project. Compatible OpenTelemetry drivers include HTTP, fetch, Express, MongoDB, Redis,
 PostgreSQL, MySQL, KafkaJS, amqplib and gRPC. Driver versions and execution paths affect coverage.
+
+## Optional source locations (0.2.0)
+
+Set `FAULTLENS_SOURCE_ROOT` to the repository root at runtime and `FAULTLENS_COMMIT_SHA` to the full 40-character deployed Git revision. Railway's RAILWAY_GIT_COMMIT_SHA and GitHub's GITHUB_SHA are also recognized. Enable Node source maps for compiled code and include the maps in your deployment.
+
+This opts into stack inspection for supported client and producer calls. A matching application frame adds the relative file, line, function when available, and revision. Stack inspection adds overhead. To record an error inside an active request, import `recordError` from `faultlens-node` and call `recordError(error)` in your existing catch block. Keep your usual error handling. The helper is inactive without a source root. Never put secrets in file or function names.
 
 ## Data and lifecycle
 

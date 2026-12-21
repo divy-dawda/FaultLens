@@ -47,6 +47,10 @@ export class Accounts {
         hint TEXT NOT NULL, created INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS project_keys ON ingest_keys(project);
+      CREATE TABLE IF NOT EXISTS repositories(
+        project TEXT REFERENCES projects(id) ON DELETE CASCADE, service TEXT NOT NULL,
+        repo TEXT NOT NULL, PRIMARY KEY(project,service)
+      );
     `)
     this.lookup = this.db.prepare(
       'SELECT users.id,email,expires FROM sessions JOIN users ON sessions.owner=users.id ' +
@@ -263,13 +267,44 @@ export class Accounts {
     )
   }
   projects(user) {
+    const repositories = this.db.prepare(
+      'SELECT service,repo FROM repositories WHERE project=? ORDER BY service',
+    )
     const keys = this.db.prepare(
       'SELECT id,hint,created FROM ingest_keys WHERE project=? ORDER BY created DESC',
     )
     return this.db
       .prepare('SELECT id,name,created FROM projects WHERE owner=? ORDER BY created DESC')
       .all(user.id)
-      .map((p) => ({ ...p, keys: keys.all(p.id) }))
+      .map((p) => ({ ...p, keys: keys.all(p.id), repositories: repositories.all(p.id) }))
+  }
+  repository(user, project, { service, repo }) {
+    if (project === 'demo' || !this.owns(user, project)) throw new ApiError(404, 'Project not found.')
+    if (
+      typeof service !== 'string' ||
+      !service.trim() ||
+      service.length > 160 ||
+      /[\x00-\x1f]/.test(service)
+    )
+      throw new ApiError(400, 'Enter the service name as reported by your application.')
+    service = service.trim()
+    if (repo === null) {
+      this.db.prepare('DELETE FROM repositories WHERE project=? AND service=?').run(project, service)
+      return {}
+    }
+    if (typeof repo !== 'string') throw new ApiError(400, 'Enter a GitHub repository.')
+    repo = repo
+      .trim()
+      .replace(/^https:\/\/github\.com\//i, '')
+      .replace(/\/$/, '')
+      .replace(/\.git$/i, '')
+    if (!/^[a-z\d][a-z\d-]{0,38}\/[\w.-]{1,100}$/i.test(repo) || /\/\.+$/.test(repo))
+      throw new ApiError(400, 'Enter owner/repository or a GitHub repository URL.')
+    const links = this.db.prepare('SELECT service FROM repositories WHERE project=?').all(project)
+    if (links.length >= 50 && !links.some((l) => l.service === service))
+      throw new ApiError(409, 'This project already has 50 linked services.')
+    this.db.prepare('INSERT OR REPLACE INTO repositories VALUES(?,?,?)').run(project, service, repo)
+    return {}
   }
   create(user, name) {
     const id = randomUUID()

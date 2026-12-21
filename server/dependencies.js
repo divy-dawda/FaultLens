@@ -162,6 +162,13 @@ export function linkedTrace(t) {
     ...t,
     spans: t.spans
       .filter((s) => !linked.has(s.id))
-      .map((s) => (linked.has(s.parent) ? { ...s, parent: linked.get(s.parent) } : s)),
+      .map((s) => {
+        if (!linked.has(s.parent)) return s
+        // Keep the caller's code location when collapsing the transport span.
+        const caller = clients.get(s.parent).source
+        const joined = { ...s, parent: linked.get(s.parent) }
+        if (!s.source && caller) joined.source = { ...caller, kind: 'caller' }
+        return joined
+      }),
   }
 }

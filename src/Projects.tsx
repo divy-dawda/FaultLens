@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, type Account, type Project } from './Account'
 import { sdkArchive, sdkInstall, sdkStart } from './sdk'
+import { Repositories } from './Source'
 import { pythonInstall, pythonInit, javaAgent, javaStart, goInstall, traceConfig } from './languages'
 
 type Issued = { keyId: string; token: string }
@@ -418,7 +419,10 @@ export function Connection({
       )}
       {format === 'Auto' ? (
         <>
-          <p>Run this in the backend folder using Node.js 22.14 or newer.</p>
+          <p>
+            Run this in the backend folder using Node.js 22.15 or newer. For GitHub source locations, use
+            the archive below instead.
+          </p>
           {command(sdkInstall, 'install')}
           <a className="link" href={sdkArchive} download>
             Download SDK archive
@@ -556,6 +560,10 @@ export function Connection({
           </p>
         </>
       )}
+      <details>
+        <summary>Connect GitHub source locations</summary>
+        <Repositories key={service} project={p} account={account} service={service} />
+      </details>
       <h4>
         <ShieldCheck />
         3. Verify ingestion

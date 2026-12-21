@@ -1,6 +1,6 @@
 {
   "name": "faultlens-node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Automatic Node.js dependency discovery and request tracing for FaultLens",
   "type": "module",
   "main": "./register.mjs",
@@ -10,7 +10,7 @@
     "./register": { "types": "./register.d.mts", "default": "./register.mjs" }
   },
   "files": ["register.mjs", "register.d.mts"],
-  "engines": { "node": ">=22.14" },
+  "engines": { "node": ">=22.15" },
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "repository": {
     "type": "git",
@@ -25,6 +25,7 @@
     "@opentelemetry/auto-instrumentations-node": "0.85.0",
     "@opentelemetry/core": "3.2.0",
     "@opentelemetry/instrumentation": "0.303.0",
-    "@opentelemetry/sdk-node": "0.303.0"
+    "@opentelemetry/sdk-node": "0.303.0",
+    "@opentelemetry/sdk-trace": "3.2.0"
   }
 }

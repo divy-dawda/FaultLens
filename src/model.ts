@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react'
 import { analysisReport } from './diagnosis'
+import { locate } from './github'
+import type { Project } from './Account'
+export type SourceFrame = {
+  service: string
+  path: string
+  line: number
+  fn?: string
+  sha?: string
+  kind: 'exception' | 'call' | 'caller'
+}
 export type Span = {
+  source?: SourceFrame
   type?: 'database' | 'api' | 'cache' | 'messaging' | 'rpc'
   service: string
   id: string
@@ -135,7 +146,8 @@ export function useFeed(source: string, minutes: number, paused: boolean, userId
   const data = frame?.source === source && frame.data.minutes === minutes ? frame.data : undefined
   return { data, live }
 }
-export function download(i: Incident, incidents: Incident[]) {
+export function download(i: Incident, incidents: Incident[], repositories?: Project['repositories']) {
+  const source = locate(i, repositories)
   const stamp = (t: number) => new Date(t).toISOString()
   const text = [
     '# FaultLens incident report',
@@ -151,6 +163,23 @@ export function download(i: Incident, incidents: Incident[]) {
     'Path: ' + i.path.join(' → '),
     '',
     ...analysisReport(i, incidents),
+    ...(source
+      ? [
+          '',
+          '## Code location',
+          source.kind +
+            ' · ' +
+            source.service +
+            ' · ' +
+            source.path +
+            ':' +
+            source.line +
+            (source.fn ? ' · ' + source.fn : ''),
+          ...(source.sha ? ['Reported revision ' + source.sha] : []),
+          ...(source.url ? ['[Open on GitHub](<' + source.url + '>)'] : []),
+          'This location identifies a recorded frame. Verify causality before editing.',
+        ]
+      : []),
     '',
     '## Detection',
     i.detection.rule + ' — ' + i.detection.explanation,

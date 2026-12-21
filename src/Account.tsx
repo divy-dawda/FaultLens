@@ -16,6 +16,7 @@ import {
 import './workspace.css'
 
 export type Project = {
+  repositories: { service: string; repo: string }[]
   id: string
   name: string
   count: number

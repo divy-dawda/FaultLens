@@ -227,6 +227,8 @@ const app = http.createServer(async (req, res) => {
       }
       const user = accounts.require(req)
       if (preferences) return reply(200, alerts.handle(user, preferences[1], input))
+      const repository = path.match(/^\/api\/projects\/([\w-]+)\/repository$/)
+      if (repository) return reply(200, accounts.repository(user, repository[1], input))
       if (path === '/api/projects') return reply(201, accounts.create(user, input.name))
       const keys = path.match(/^\/api\/projects\/([\w-]+)\/keys(?:\/([\w-]+)\/revoke)?$/)
       if (keys) {
@@ -250,6 +252,13 @@ const app = http.createServer(async (req, res) => {
       return reply(demo ? 200 : 503, { ready: !!demo })
     }
     const page = path.replace(/\/$/, '')
+    // Preserve direct installs pinned to the first published release.
+    if (page === '/faultlens-node-0.1.0.tgz') {
+      res.writeHead(302, {
+        Location: 'https://registry.npmjs.org/faultlens-node/-/faultlens-node-0.1.0.tgz',
+      })
+      return res.end()
+    }
     const docs = /^\/docs(?:\/[a-z0-9-]+)?$/.test(page)
     if (path === '/index.html' || path === '/app.html') {
       res.writeHead(308, {
@@ -304,7 +313,7 @@ const app = http.createServer(async (req, res) => {
     if (file.endsWith('.html')) {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "default-src 'self'; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       )
       if (file !== '/app.html') res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
     }

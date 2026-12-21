@@ -1,11 +1,74 @@
-// Node 22.14+. Preload once with --import before loading application modules.
+// Node 22.15+. Preload once with --import before loading application modules.
 import { isIP } from 'node:net'
 import { register } from 'node:module'
+import { getCallSites } from 'node:util'
+import { relative, resolve, isAbsolute } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { trace } from '@opentelemetry/api'
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace'
 import { NodeSDK } from '@opentelemetry/sdk-node'
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
 
 const env = process.env
 const service = env.FAULTLENS_SERVICE_NAME || env.OTEL_SERVICE_NAME || 'node-api'
+const root = env.FAULTLENS_SOURCE_ROOT && resolve(env.FAULTLENS_SOURCE_ROOT)
+const revision = env.FAULTLENS_COMMIT_SHA || env.RAILWAY_GIT_COMMIT_SHA || env.GITHUB_SHA
+const frames = new WeakMap()
+
+function frame(file, line, fn, kind) {
+  if (!root || !file || !line) return
+  if (file.startsWith('file://')) file = fileURLToPath(file)
+  if (!isAbsolute(file) || file === fileURLToPath(import.meta.url)) return
+  const path = relative(root, file).replaceAll('\\', '/')
+  if (
+    isAbsolute(path) ||
+    path.startsWith('../') ||
+    path.length > 240 ||
+    !/\.[cm]?[jt]sx?$/i.test(path) ||
+    path.split('/').some((p) => p === 'node_modules' || p.startsWith('.'))
+  )
+    return
+  return { path, line, fn: /^[\w$.<>-]{1,100}$/.test(fn || '') ? fn : '', kind }
+}
+function exceptionFrame(stack) {
+  if (typeof stack !== 'string') return
+  for (const row of stack.slice(0, 8192).split(/\r?\n/).slice(1)) {
+    const m = /^\s*at (?:(?:async )?([\w.$<>]+) \()?(.+?):(\d+):\d+\)?$/.exec(row)
+    const found = m && frame(m[2], Number(m[3]), m[1], 'exception')
+    if (found) return found
+  }
+}
+// Capture the application call site while the synchronous part of a driver
+// call is still on the stack. The exporter runs too late to recover this.
+class SourceProcessor extends BatchSpanProcessor {
+  onStart(span, context) {
+    super.onStart(span, context)
+    if (span.kind !== 2 && span.kind !== 3) return
+    try {
+      for (const site of getCallSites(48, { sourceMap: true })) {
+        const found = frame(site.scriptName, site.lineNumber, site.functionName, 'call')
+        if (found) {
+          frames.set(span, found)
+          break
+        }
+      }
+    } catch {
+      /* Location capture is best effort. */
+    }
+  }
+}
+export function recordError(error) {
+  if (!root) return
+  try {
+    const span = trace.getActiveSpan()
+    if (!span?.isRecording()) return
+    const found = exceptionFrame(error?.stack)
+    if (found) frames.set(span, found)
+    span.setStatus({ code: 2 })
+  } catch {
+    /* Never interfere with the application's error handler. */
+  }
+}
 const endpoint = URL.parse(env.FAULTLENS_ENDPOINT)
 const enabled = [
   'http',
@@ -62,6 +125,24 @@ function address(a) {
 function project(span) {
   const a = span.attributes
   const attributes = []
+  if (root) {
+    let source = frames.get(span)
+    try {
+      if (!source)
+        source = exceptionFrame(
+          span.events?.find((e) => e.name === 'exception')?.attributes?.['exception.stacktrace'],
+        )
+    } catch {
+      /* Skip unusable frames. */
+    }
+    if (source) {
+      attributes.push(attr('code.file.path', source.path), attr('faultlens.source.kind', source.kind), {
+        key: 'code.line.number',
+        value: { intValue: String(source.line) },
+      })
+      if (source.fn) attributes.push(attr('code.function.name', source.fn))
+    }
+  }
   const kind = span.kind + 1
   const db = a['db.system.name'] || a['db.system']
   const messaging = a['messaging.system']
@@ -169,7 +250,14 @@ function start() {
       body: JSON.stringify({
         resourceSpans: [
           {
-            resource: { attributes: [attr('service.name', service)] },
+            resource: {
+              attributes: [
+                attr('service.name', service),
+                ...(root && /^[a-f\d]{40}$/i.test(revision || '')
+                  ? [attr('vcs.ref.head.revision', revision)]
+                  : []),
+              ],
+            },
             scopeSpans: [{ scope: { name: 'faultlens.node' }, spans: spans.map(project) }],
           },
         ],
@@ -201,7 +289,19 @@ function start() {
       metricReaders: [],
       logRecordProcessors: [],
       instrumentations,
-      traceExporter: exporter,
+      ...(root
+        ? {
+            spanProcessors: [
+              new SourceProcessor({
+                exporter,
+                scheduledDelayMillis: Number(env.OTEL_BSP_SCHEDULE_DELAY) || 250,
+                maxQueueSize: Number(env.OTEL_BSP_MAX_QUEUE_SIZE) || undefined,
+                maxExportBatchSize: Number(env.OTEL_BSP_MAX_EXPORT_BATCH_SIZE) || undefined,
+                exportTimeoutMillis: Number(env.OTEL_BSP_EXPORT_TIMEOUT) || undefined,
+              }),
+            ],
+          }
+        : { traceExporter: exporter }),
     })
     provider.start()
     process.once('beforeExit', () => shutdown().catch(() => {}))

@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 // Wire-compatible projection of opentelemetry-proto trace/v1 and common/v1.
-// Omit events, links, exception descriptions and unused attribute types.
+// Only inspect exception event attributes for source locations.
 message ExportTraceServiceRequest { repeated ResourceSpans resourceSpans = 1; }
 message ResourceSpans {
   Resource resource = 1;
@@ -18,7 +18,12 @@ message Span {
   fixed64 startTimeUnixNano = 7;
   fixed64 endTimeUnixNano = 8;
   repeated KeyValue attributes = 9;
+  repeated Event events = 11;
   Status status = 15;
+}
+message Event {
+  string name = 2;
+  repeated KeyValue attributes = 3;
 }
 message KeyValue {
   string key = 1;
