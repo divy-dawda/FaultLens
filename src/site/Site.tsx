@@ -220,7 +220,7 @@ function Landing() {
                 <b>Create a project.</b> Save its ingestion key.
               </li>
               <li>
-                <b>Connect OpenTelemetry.</b> Configure your service to export traces as HTTP JSON.
+                <b>Connect OpenTelemetry.</b> Export traces over HTTP using protobuf or JSON.
               </li>
               <li>
                 <b>Investigate a request.</b> Follow its path through the service map and inspect slow
@@ -362,6 +362,11 @@ function Documentation({ path }: { path: string }) {
               <Link href={'#' + anchor(s.title)}>{s.title}</Link>
             </h2>
             <p>{s.text}</p>
+            {s.link && (
+              <Link className="inline" href={s.link[1]}>
+                {s.link[0]} <ArrowRight />
+              </Link>
+            )}
             {s.code && <Code value={s.code} label={s.language} />}
             {s.note && (
               <div className="note">

@@ -457,6 +457,10 @@ dialog:has(.connection) {
   background: white;
   box-shadow: 0 1px 4px #56677620;
 }
+.tabs.connectors {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .serviceInput {
   display: flex;
   align-items: center;

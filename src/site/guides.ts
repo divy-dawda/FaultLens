@@ -1,6 +1,15 @@
 import { sdkArchive, sdkInstall, sdkStart } from '../sdk'
+import { pythonInstall, pythonInit, javaAgent, javaStart, goInstall, traceConfig } from '../languages'
+import goExample from '../../scripts/languages/hello.go?raw'
 
-type Section = { title: string; text: string; code?: string; language?: string; note?: string }
+type Section = {
+  title: string
+  text: string
+  code?: string
+  language?: string
+  note?: string
+  link?: [string, string]
+}
 type Guide = { slug: string; group: string; title: string; intro: string; sections: Section[] }
 export const guides: Guide[] = [
   {
@@ -80,13 +89,14 @@ export const guides: Guide[] = [
     group: 'Connect',
     title: 'OpenTelemetry',
     intro:
-      'Send uncompressed OTLP/HTTP JSON traces with a project key. Give each service a unique name and propagate W3C trace context across calls.',
+      'Send OTLP/HTTP traces in protobuf or JSON with a project key. Give each service a unique name and propagate W3C trace context across calls.',
     sections: [
       {
         title: 'Configure an exporter',
-        text: 'Choose Projects and open Connect. Copy these variables into the server environment and restart the instrumented service. Use an exporter that supports HTTP JSON. Replace the endpoint and key for your installation.',
+        text: 'Choose Projects and open Connect. Set these variables in the instrumented service’s environment and restart it. Replace the local endpoint and key for your installation. JSON exporters can use http/json instead of http/protobuf.',
+        link: ['Python, Java and Go setup', '/docs/languages'],
         language: 'Environment',
-        code: 'OTEL_SERVICE_NAME=checkout-api\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4173/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json\nOTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=YOUR_INGESTION_KEY',
+        code: traceConfig('checkout-api', 'http://127.0.0.1:4173/v1/traces', 'YOUR_INGESTION_KEY'),
         note: 'Keep the key out of browser bundles, logs and source control. Use HTTPS when traces cross a network.',
       },
       {
@@ -128,7 +138,68 @@ await provider.shutdown()`,
       },
       {
         title: 'Receiver limits',
-        text: 'Send JSON batches of up to 4 MiB to POST /v1/traces. Use hexadecimal trace and span IDs, Unix nanosecond timestamps and error status code 2 for failures. FaultLens stores up to 128 spans per trace. Protobuf, gRPC and separate log and metric exports are unsupported.',
+        text: 'POST /v1/traces accepts application/x-protobuf or application/json with optional gzip. The limit is 4 MiB both before and after decompression. Use hexadecimal IDs in JSON and binary IDs in protobuf. FaultLens keeps up to 128 spans per trace. Use HTTP for traces only. gRPC, log and metric ingestion are unsupported.',
+      },
+    ],
+  },
+  {
+    slug: 'languages',
+    group: 'Connect',
+    title: 'Python, Java and Go',
+    intro:
+      'Connect services written in different languages to one project. FaultLens uses standard OpenTelemetry agents and HTTP exporters.',
+    sections: [
+      {
+        title: 'Configure each service',
+        text: 'Open your private project, choose Connect app and select a language. Give each process a distinct service name, such as python-shop or java-stock. Select Environment for deployment settings or run the PowerShell or Bash snippet in your terminal. The shell snippets prompt for a key. Start the service in that same session.',
+        note: 'Use a key from the same project for each service. Keep keys on the server. Use the HTTPS endpoint from Connect app for a hosted project. The settings disable metric and log export, so preserve any separate exporters you already use.',
+      },
+      {
+        title: 'Python',
+        text: 'Activate your virtual environment and install your application dependencies first. Bootstrap installs instrumentation for supported packages it finds, such as Flask and Requests. Review the dependencies before deploying.',
+        language: 'Shell',
+        code: pythonInstall,
+        link: [
+          'OpenTelemetry Python instrumentation',
+          'https://opentelemetry.io/docs/zero-code/python/',
+        ],
+      },
+      {
+        title: 'Start Python',
+        text: 'Add these lines to your entry file before importing your framework or database driver. Start the app with your usual command, for example python app.py. This approach also works with spaces in Windows paths.',
+        language: 'Python',
+        code: pythonInit,
+        note: 'Alternatively, leave your code unchanged and run opentelemetry-instrument python app.py in a virtual environment whose path has no spaces. Use only one startup method.',
+      },
+      {
+        title: 'Java',
+        text: 'Download the official Java agent into the directory containing your application JAR. Replace app.jar with your filename and keep the agent argument before -jar. The agent instruments supported server frameworks, HTTP clients and database drivers at startup.',
+        link: ['Download opentelemetry-javaagent.jar', javaAgent],
+        language: 'Shell',
+        code: javaStart,
+      },
+      {
+        title: 'Go',
+        text: 'For a standalone test, run go mod init example.com/faultlens in an empty directory first. In an existing Go module, install the exporter directly.',
+        language: 'Shell',
+        code: goInstall,
+        link: ['OpenTelemetry Go exporters', 'https://opentelemetry.io/docs/languages/go/exporters/'],
+      },
+      {
+        title: 'Send a Go trace',
+        text: 'In the test module, save this as hello.go and run go run . with your project environment set. Look for hello in Traces. In a server, initialize the provider once, wrap handlers and clients with instrumentation such as otelhttp, and shut down the provider when the process exits.',
+        language: 'hello.go',
+        code: goExample.trim(),
+      },
+      {
+        title: 'Other languages',
+        text: 'Choose OTLP in Connect app. Install an OpenTelemetry SDK for your runtime, enable tracing for the libraries you use and configure its OTLP/HTTP exporter. If it ignores environment variables, set the full /v1/traces URL, x-faultlens-key header and HTTP protobuf encoding in code using your secret store.',
+        link: ['OpenTelemetry language SDKs', 'https://opentelemetry.io/docs/languages/'],
+      },
+      {
+        title: 'Verify a distributed request',
+        text: 'Make a request that calls a second service. Allow a few seconds for export. Open Traces and select the request. You should see both service names on one trace. If there are separate traces, confirm the client sends traceparent and the receiving server extracts it. Only instrumented calls appear on the map.',
+        note: 'Review telemetry before sending real traffic. Agents can transmit SQL, URLs and exceptions. Redact sensitive attributes in the SDK or Collector and keep service and span names free of personal data. The Node SDK’s hostname filtering applies only to that SDK.',
       },
     ],
   },
@@ -403,7 +474,7 @@ await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
       },
       {
         title: 'HTTP 400 or 415',
-        text: 'Send uncompressed JSON with Content-Type application/json. Confirm the payload uses resourceSpans and scopeSpans, IDs are hexadecimal and end times follow start times. Split batches larger than 4 MiB.',
+        text: 'Use application/x-protobuf for OTLP/HTTP protobuf or application/json for JSON. Disable compression or use gzip. Confirm the endpoint ends in /v1/traces. For JSON, check resourceSpans, scopeSpans and hexadecimal IDs. Split large batches if you receive HTTP 413.',
       },
       {
         title: 'Dashboard keeps reconnecting',

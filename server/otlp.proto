@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+// Wire-compatible projection of opentelemetry-proto trace/v1 and common/v1.
+// Omit events, links, exception descriptions and unused attribute types.
+message ExportTraceServiceRequest { repeated ResourceSpans resourceSpans = 1; }
+message ResourceSpans {
+  Resource resource = 1;
+  repeated ScopeSpans scopeSpans = 2;
+}
+message Resource { repeated KeyValue attributes = 1; }
+message ScopeSpans { repeated Span spans = 2; }
+message Span {
+  bytes traceId = 1;
+  bytes spanId = 2;
+  bytes parentSpanId = 4;
+  string name = 5;
+  int32 kind = 6;
+  fixed64 startTimeUnixNano = 7;
+  fixed64 endTimeUnixNano = 8;
+  repeated KeyValue attributes = 9;
+  Status status = 15;
+}
+message KeyValue {
+  string key = 1;
+  AnyValue value = 2;
+}
+message AnyValue {
+  oneof value {
+    string stringValue = 1;
+    int64 intValue = 3;
+  }
+}
+message Status { int32 code = 3; }
+
+// google.rpc.Status for OTLP/HTTP failures.
+message ErrorStatus {
+  int32 code = 1;
+  string message = 2;
+}

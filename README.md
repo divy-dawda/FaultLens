@@ -42,7 +42,7 @@ node --env-file=.env --import faultlens-node/register server.js
 ```
 
 Replace server.js with your entry file. Use only one connector. Supported Node drivers produce spans
-for databases, caches, queues, gRPC and HTTP. FaultLens also accepts standard OTLP JSON from other
+for databases, caches, queues, gRPC and HTTP. FaultLens also accepts OTLP/HTTP protobuf and JSON from other
 instrumented runtimes. [Discovery guide](https://divy-dawda.github.io/FaultLens/docs/discovery/)
 
 The connector exports public API hostnames by default. Set `FAULTLENS_API_HOSTS` to an exact
@@ -186,16 +186,25 @@ On first launch, the demo seeds 30 minutes of synthetic history for the trend ch
 
 ## Connect your application
 
-Create or select a private project. Send uncompressed OTLP/HTTP JSON to `POST http://127.0.0.1:4173/v1/traces` with Content-Type application/json and the project's `x-faultlens-key` header. Use an SDK or Collector supporting this encoding. Example SDK configuration for implementations supporting these settings
+Create or select a private project and open **Connect app**. Choose Python, Java, Go or OTLP for other instrumented services. Use the Environment settings on your hosting provider, or run the PowerShell or Bash snippet in the same shell that starts your service. The shell snippets prompt for your key. [Language setup and examples](https://divy-dawda.github.io/FaultLens/docs/languages/)
+
+For a local instance, configure an OTLP/HTTP trace exporter as shown below. For a hosted instance, use the HTTPS endpoint in Connect app. Keep the ingestion key out of source control. These settings turn off separate log and metric exports.
 
 ```dotenv
 OTEL_SERVICE_NAME=checkout
 OTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=YOUR_INGESTION_KEY
-OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4173/v1/traces
+OTEL_TRACES_EXPORTER=otlp
+OTEL_METRICS_EXPORTER=none
+OTEL_LOGS_EXPORTER=none
 ```
 
 Instrument each service with a distinct service name and propagate W3C trace context. Export spans with error status for failures. The key selects the project. An unkeyed export receives HTTP 401. Pre-upgrade unowned local records are not assigned to a new account automatically. The fault lab only controls demo services.
+
+Review what the agent transmits before connecting real traffic. Use SDK or Collector redaction for sensitive attributes, URLs, statements and exceptions. FaultLens stores service and span names. Use low-cardinality names without personal data.
+
+The [language integration check](.github/workflows/checks.yml) runs a Python Flask request against a Java HTTP service that returns 503, verifies their shared trace in an in-memory project, then checks the Go example. These runtimes are only needed to run the relevant examples and integration checks.
 
 ## Incident replay
 
@@ -226,7 +235,7 @@ For an upgrade from a running in-memory 0.1 server, run `node scripts/import-mem
 
 - Email verification and password recovery require a configured mail provider. There is no automatic secret redaction. Remove sensitive data before sending traces. For a custom reverse proxy set the exact HTTPS origin in `FAULTLENS_ORIGIN`, preserve Host and forward WebSocket upgrades. HTTPS origins enable Secure cookies.
 - SQLite retains up to 30 minutes or 60,000 raw traces per source, with at most 128 spans per trace. The dashboard lists the newest 100. Active incidents and the last 60 resolved incidents per source retain their evidence and replay timelines.
-- The receiver supports a subset of OTLP JSON with a 4 MiB request limit. No protobuf, gRPC, or independent log or metric ingestion.
+- The trace receiver accepts OTLP/HTTP protobuf (`application/x-protobuf`) or JSON (`application/json`) with optional gzip. The limit is 4 MiB before and after decompression. Split large batches on HTTP 413. The receiver projects a subset of span fields and does not accept gRPC or independent log or metric ingestion.
 - New traces stream over the dashboard WebSocket once per second. Pausing the UI leaves server collection running.
 
 ## Development

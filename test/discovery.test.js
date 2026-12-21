@@ -71,7 +71,7 @@ test('joins client and server across separate batches and keeps dependency summa
       ['b', 'a', 3, { 'http.method': 'GET', 'server.address': 'api.catalog.example' }],
     ]),
   )
-  shop.tick(now + 100)
+  shop.tick()
   const view = new Monitor(0, db, 'shop').snapshot(5, now + 150)
   assert.equal(view.count, 1)
   assert.deepEqual(view.links, [
@@ -117,7 +117,7 @@ test('repeated query time counts overlap once, with evidence of cumulative delay
         })),
       ])
     }
-    store.tick(now + 100)
+    store.tick()
     if (parallel) assert.equal(store.incidents.length, 0)
     else {
       const [incident] = store.incidents

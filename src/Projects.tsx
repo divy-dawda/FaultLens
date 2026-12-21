@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, type Account, type Project } from './Account'
 import { sdkArchive, sdkInstall, sdkStart } from './sdk'
+import { pythonInstall, pythonInit, javaAgent, javaStart, goInstall, traceConfig } from './languages'
 
 type Issued = { keyId: string; token: string }
 export function ProjectList({
@@ -208,7 +209,11 @@ export function Connection({
   const [confirm, revoke] = useState(''),
     [format, choose] = useState('Auto')
   const [service, rename] = useState('checkout-api')
+  const [shell, setShell] = useState('Environment')
+  const otlp = ['Python', 'Java', 'Go', 'OTLP'].includes(format)
   const token = issued?.token
+  const includesKey =
+    token && format !== 'Node.js' && format !== 'Express' && (!otlp || shell === 'Environment')
   const endpoint = location.origin + '/v1/traces'
   function snippet(secret: string) {
     const name = service || 'checkout-api'
@@ -261,12 +266,7 @@ export function Connection({
         'span.end()',
         'await provider.shutdown()',
       ].join('\n')
-    return [
-      'OTEL_SERVICE_NAME=' + name,
-      'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=' + endpoint,
-      'OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json',
-      'OTEL_EXPORTER_OTLP_TRACES_HEADERS=x-faultlens-key=' + secret,
-    ].join('\n')
+    return traceConfig(name, endpoint, secret, shell)
   }
   async function run(work: () => Promise<void>) {
     setBusy(true)
@@ -398,8 +398,8 @@ export function Connection({
         <Plug />
         2. Connect your application
       </h4>
-      <div className="tabs">
-        {['Auto', 'Express', 'Environment', 'Node.js', 'Collector'].map((x) => (
+      <div className="tabs connectors">
+        {['Auto', 'Python', 'Java', 'Go', 'Express', 'Node.js', 'OTLP', 'Collector'].map((x) => (
           <button key={x} aria-pressed={format === x} onClick={() => choose(x)}>
             {x === 'Auto' ? 'Node SDK' : x === 'Node.js' ? 'Test span' : x}
           </button>
@@ -428,11 +428,52 @@ export function Connection({
             connector.
           </p>
         </>
-      ) : format === 'Environment' ? (
-        <p>
-          Set these variables on a service with an OTLP/HTTP JSON exporter. Restart it and make a
-          request.
-        </p>
+      ) : otlp ? (
+        <>
+          {format === 'Python' && (
+            <>
+              <p>
+                In your active virtual environment, install your app’s dependencies first. Then install
+                the Python agent and matching integrations.
+              </p>
+              {command(pythonInstall, 'Python install')}
+            </>
+          )}
+          {format === 'Java' && (
+            <p>
+              <a href={javaAgent} className="link">
+                Download the OpenTelemetry Java agent
+              </a>{' '}
+              and place it next to your application JAR.
+            </p>
+          )}
+          {format === 'Go' && (
+            <>
+              <p>In your Go module, install the HTTP trace exporter.</p>
+              {command(goInstall, 'Go install')}
+            </>
+          )}
+          {format === 'OTLP' && (
+            <p>
+              Use any instrumented server with an OTLP/HTTP protobuf exporter. For JSON exporters, change
+              the protocol to http/json.
+            </p>
+          )}
+          <div className="tabs" role="group" aria-label="Configuration format">
+            {['Environment', 'PowerShell', 'Bash'].map((x) => (
+              <button key={x} aria-pressed={shell === x} onClick={() => setShell(x)}>
+                {x}
+              </button>
+            ))}
+          </div>
+          <p>
+            {shell === 'Environment'
+              ? 'Set these variables in your backend environment. They enable traces only.'
+              : 'Run in ' +
+                shell +
+                ' and enter your key at the hidden prompt. Start the app in the same session.'}
+          </p>
+        </>
       ) : format === 'Express' ? (
         <>
           <p>
@@ -469,12 +510,40 @@ export function Connection({
       <pre>{snippet(token && visible ? token : 'YOUR_INGESTION_KEY')}</pre>
       <button className="link" onClick={() => clip(snippet(token || 'YOUR_INGESTION_KEY'))}>
         <Copy />
-        {copied === 'snippet'
-          ? 'Copied'
-          : token && format !== 'Node.js' && format !== 'Express'
-            ? 'Copy configuration with key'
-            : 'Copy snippet'}
+        {copied === 'snippet' ? 'Copied' : includesKey ? 'Copy configuration with key' : 'Copy snippet'}
       </button>
+      {otlp && (
+        <>
+          {format === 'Python' && (
+            <>
+              <p>
+                Place these lines before importing your framework or drivers, then start the app
+                normally.
+              </p>
+              {command(pythonInit, 'Python startup')}
+            </>
+          )}
+          {format === 'Java' && (
+            <>
+              <p>Replace app.jar with your application’s filename.</p>
+              {command(javaStart, 'Java start')}
+            </>
+          )}
+          {format === 'Go' && (
+            <p>
+              Initialize the tracer provider using the Go example in the guide below. Instrument your
+              handlers and clients to see dependencies.
+            </p>
+          )}
+          <p>
+            Restart the service, make a request and check Traces. Review exported attributes for secrets
+            before using production traffic.{' '}
+            <a className="link" target="_blank" rel="noreferrer" href="/docs/languages">
+              Language setup guide
+            </a>
+          </p>
+        </>
+      )}
       {format === 'Auto' && (
         <>
           <p>Replace server.js with your entry file and start the app.</p>

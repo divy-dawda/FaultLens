@@ -121,6 +121,19 @@ for (const open of [true, false]) {
       ],
     }
     await request('/v1/traces', data, one.cookie, '', 401)
+    const binary = (key, bytes, path = '/v1/traces') =>
+      fetch(origin + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-protobuf', 'x-faultlens-key': key },
+        body: Buffer.from(bytes),
+      })
+    assert.equal((await binary('', [255])).status, 401)
+    assert.equal((await binary(a.token, [255])).status, 400)
+    assert.equal((await binary(a.token, [], '/api/signup')).status, 415)
+    const success = await binary(a.token, [])
+    assert.equal(success.status, 200)
+    assert.equal(success.headers.get('content-type'), 'application/x-protobuf')
+    assert.equal((await success.arrayBuffer()).byteLength, 0)
     await request('/demo/traces', data, one.cookie, a.token, 403)
     await request('/v1/traces', data, '', a.token)
     const workspace = await request('/api/workspace', null, one.cookie)
@@ -161,6 +174,7 @@ for (const open of [true, false]) {
     const next = await request('/api/projects/' + a.id + '/keys', {}, one.cookie, '', 201)
     await request('/api/projects/' + a.id + '/keys/' + a.keyId + '/revoke', {}, one.cookie)
     await request('/v1/traces', data, '', a.token, 401)
+    assert.equal((await binary(a.token, [])).status, 401)
     await request('/v1/traces', data, '', next.token)
     const closed = once(socket, 'close')
     await request('/api/logout', {}, one.cookie)

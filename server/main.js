@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { chownSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { Monitor, decode } from './monitor.js'
+import { protobufReply, traceLimit, tracePayload } from './otlp.js'
 import { startDemo, scenarios } from './demo.js'
 import { Database } from './storage.js'
 
@@ -124,15 +125,16 @@ const vite = process.argv.includes('--dev')
   : null
 let demo
 
-async function body(req, limit = 4 * 1024 * 1024) {
+async function body(req, limit) {
+  if (Number(req.headers['content-length']) > limit) throw new ApiError(413, 'Payload too large')
   let bytes = 0
   const chunks = []
-  for await (const chunk of req) {
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length
-    if (bytes > limit) throw Error('Payload too large')
+    if (bytes > limit) throw new ApiError(413, 'Payload too large')
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString())
+  return Buffer.concat(chunks)
 }
 function allowed(req) {
   return (
@@ -142,11 +144,17 @@ function allowed(req) {
 }
 const app = http.createServer(async (req, res) => {
   const path = req.url.split('?')[0]
+  const media = req.headers['content-type']?.split(';')[0].trim().toLowerCase()
+  const binary = req.method === 'POST' && path === '/v1/traces' && media === 'application/x-protobuf'
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Referrer-Policy', 'no-referrer')
   function reply(status, data) {
+    if (binary) {
+      res.writeHead(status, { 'Content-Type': 'application/x-protobuf' })
+      return res.end(protobufReply(status, data.error))
+    }
     res.writeHead(status, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify(data))
   }
@@ -162,13 +170,20 @@ const app = http.createServer(async (req, res) => {
       return reply(200, user ? workspace(user) : { user: null, projects: [], ...access })
     }
     if (req.method === 'POST') {
-      if (!req.headers['content-type']?.startsWith('application/json'))
-        return reply(415, { error: 'Expected application/json' })
+      if (!binary && media !== 'application/json')
+        return reply(415, {
+          error:
+            path === '/v1/traces' ? 'Expected OTLP/HTTP protobuf or JSON' : 'Expected application/json',
+        })
       if (path === '/v1/traces' || path === '/demo/traces') {
         if (path === '/demo/traces' && req.headers['x-demo-token'] !== internal)
           return reply(403, { error: 'Demo only' })
         const project = path === '/demo/traces' ? 'demo' : accounts.destination(req)
-        const payload = await body(req)
+        const payload = await tracePayload(
+          await body(req, traceLimit),
+          binary,
+          req.headers['content-encoding']?.toLowerCase(),
+        )
         // An upload can outlive the key or account that authorized it.
         if (project !== 'demo') accounts.destination(req)
         const spans = decode(payload)
@@ -176,7 +191,7 @@ const app = http.createServer(async (req, res) => {
         store(project).add(spans)
         return reply(200, {})
       }
-      const input = await body(req, 8192)
+      const input = JSON.parse((await body(req, 8192)).toString())
       if (path === '/api/email-code') {
         accounts.requestCode(req, input)
         return reply(202, {})
@@ -263,7 +278,9 @@ const app = http.createServer(async (req, res) => {
       page === '/app' ? '/app.html' : docs ? page + '/index.html' : page === '' ? '/index.html' : path
     if (
       !docs &&
-      !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg|faultlens-(?:express|node)\.mjs|faultlens-node-\d+\.\d+\.\d+\.tgz)$/.test(file)
+      !/^\/(assets\/[\w.-]+|app\.html|index\.html|logo\.svg|faultlens-(?:express|node)\.mjs|faultlens-node-\d+\.\d+\.\d+\.tgz)$/.test(
+        file,
+      )
     )
       return reply(404, {})
     const types = {

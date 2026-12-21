@@ -13,6 +13,18 @@ assert.deepEqual(workspace.projects, [])
 const home = await check('/')
 assert.match(home, /<h1>Trace failures/)
 const docs = await check('/docs')
+const languages = await check('/docs/languages')
+for (const text of ['opentelemetry-bootstrap', 'opentelemetry-javaagent.jar', 'otlptracehttp'])
+  assert.ok(languages.includes(text))
+const binary = await fetch(base + '/v1/traces', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/x-protobuf' },
+  body: Buffer.alloc(0),
+  redirect: 'error',
+  signal: AbortSignal.timeout(10000),
+})
+assert.equal(binary.status, 401)
+assert.equal(binary.headers.get('content-type'), 'application/x-protobuf')
 assert.match(await check('/docs/express'), /monitorCommands/)
 const guide = await check('/docs/discovery')
 assert.match(guide, /FAULTLENS_SERVICE_NAME/)
