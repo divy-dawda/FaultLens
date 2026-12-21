@@ -55,6 +55,7 @@ import '@fontsource-variable/inter'
 import './style.css'
 import { Detection, Replay } from './Replay'
 import { Dependencies } from './Dependencies'
+import { AlertSettings } from './AlertSettings'
 
 const pages = [
   'Overview',
@@ -105,7 +106,8 @@ const scenarios = [
   },
 ]
 function current() {
-  const i = pages.findIndex((p) => location.hash === '#' + p.toLowerCase().replace(' ', '-'))
+  const route = location.hash.split('?')[0]
+  const i = pages.findIndex((p) => route === '#' + p.toLowerCase().replace(' ', '-'))
   return i < 0 ? 0 : i
 }
 function Dialog({
@@ -300,6 +302,36 @@ function App({ account }: { account: Account }) {
     [query, search] = useState(''),
     [filter, setFilter] = useState('All')
   const [notice, notify] = useState('')
+  const [target, setTarget] = useState('')
+  // Preserve notification links through sign-in. Only select an owned project.
+  useEffect(() => {
+    function follow() {
+      setTarget('')
+      if (!location.hash.startsWith('#incidents?')) return
+      const params = new URLSearchParams(location.hash.split('?')[1])
+      const match = account.projects.find((p) => p.id === params.get('project'))
+      if (!match) {
+        notify('This project is unavailable to the signed-in account.')
+        location.hash = 'projects'
+        return
+      }
+      sessionStorage.setItem('project-' + account.user.id, match.id)
+      setSource(match.id)
+      pause(false)
+      setTarget(params.get('incident') || '')
+      history.replaceState(null, '', '/app#incidents')
+    }
+    follow()
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [account.projects, account.user.id])
+  useEffect(() => {
+    if (!target || !d) return
+    const found = d.incidents.find((i) => i.id === target)
+    if (found) incident(found)
+    else notify('This incident is no longer available.')
+    setTarget('')
+  }, [target, d])
   const pendingSearch = useRef('')
   useEffect(() => {
     if (modal !== 'Connect project') setIssued(undefined)
@@ -632,6 +664,10 @@ function App({ account }: { account: Account }) {
                     <FlaskConical />
                     Inject fault
                   </button>
+                ) : page === 4 ? (
+                  <button className="primary" onClick={() => setModal('Alert settings')}>
+                    <Bell /> Alert settings
+                  </button>
                 ) : (
                   <button className="primary" onClick={() => connect(project.id)}>
                     <Plug />
@@ -862,6 +898,9 @@ function App({ account }: { account: Account }) {
             ))}
           {modal === 'Inject fault' && lab}
           {modal === 'Getting started' && setup}
+          {modal === 'Alert settings' && project && (
+            <AlertSettings key={project.id} project={project} email={account.user.email} />
+          )}
           {modal === 'Settings' && (
             <>
               <div className="between">
@@ -870,6 +909,18 @@ function App({ account }: { account: Account }) {
                   Account
                 </button>
               </div>
+              <hr />
+              <h3>Incident alerts</h3>
+              {project && page !== 7 ? (
+                <>
+                  <p>Get email, Slack or Discord notifications for {project.name}.</p>
+                  <button className="outline" onClick={() => setModal('Alert settings')}>
+                    <Bell /> Alert settings
+                  </button>
+                </>
+              ) : (
+                <p>Open a private project and choose Incidents to configure alerts.</p>
+              )}
               <hr />
               <h3>Data collection</h3>
               <p>

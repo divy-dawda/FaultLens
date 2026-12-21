@@ -206,6 +206,14 @@ Review what the agent transmits before connecting real traffic. Use SDK or Colle
 
 The [language integration check](.github/workflows/checks.yml) runs a Python Flask request against a Java HTTP service that returns 503, verifies their shared trace in an in-memory project, then checks the Go example. These runtimes are only needed to run the relevant examples and integration checks.
 
+## Incident alerts
+
+Open a private project and select **Incidents → Alert settings**. Choose the verified owner’s email, a Slack incoming webhook or a Discord webhook. Select incident types, minimum affected requests and minimum latency at detection. Save, then use **Send test** to check a destination you control. All channels start disabled. [Setup guide and limits](https://divy-dawda.github.io/FaultLens/docs/alerts/)
+
+Alerts run on the server while the dashboard is closed. SQLite commits pending deliveries with incident updates. Recovery waits until the opening alert succeeds. Delivery can repeat after an ambiguous network failure. Tests and retries count toward the limits. Email alerts share the existing Brevo sender, with up to 10 attempts per project and 40 across the installation per rolling day. They stop once total email attempts reach 200 to protect the authentication budget.
+
+Webhook URLs are encrypted with a key generated beside the database on first use. Back up `<database>.alerts.key` privately and separately from the SQLite backup. Restore it on the same persistent volume or replace the saved webhooks after restoring. Removing a channel cancels queued deliveries and clears its history. Account deletion removes the project’s alert settings and deliveries. Providers may retain delivered messages.
+
 ## Incident replay
 
 Go to [Incidents](http://127.0.0.1:4173/app#incidents) and select **Replay**. The recorded request path highlights the services that have reported a response at each event. Use the timeline, previous and next buttons, position slider or playback controls (0.5× to 4×). Playback advances by event, with recorded timestamps shown to the millisecond. Replaying an incident never resends requests or injects faults.

@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 // One local writer. The live monitor is a bounded cache of these records.
 export class Database {
   constructor(file = process.env.FAULTLENS_DB || 'data/faultlens.sqlite') {
+    this.file = file
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
     this.db = new DatabaseSync(file)
     this.db.exec(`
@@ -93,6 +94,8 @@ export class Database {
       for (const id of evaluated) this.finish.run(source, id)
       for (const i of changed) this.saveIncident.run(source, i.id, i.start, JSON.stringify(i))
       for (const i of removed) this.removeIncident.run(source, i.id)
+      // Queue notifications in the same transaction as the incident changes.
+      if (source !== 'demo' && changed.size) this.alerts?.record(source, changed)
       this.saveDetector.run(
         source,
         JSON.stringify({ sequence: monitor.sequence, operations: monitor.detector.serialize() }),

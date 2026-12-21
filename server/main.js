@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { Accounts, ApiError } from './accounts.js'
+import { Alerts } from './alerts.js'
 import { brevoMailer, EmailCodes } from './email.js'
 import { readFile } from 'node:fs/promises'
 import { chownSync } from 'node:fs'
@@ -54,6 +55,7 @@ if (!mailer && db.db.prepare("SELECT 1 FROM settings WHERE name='emailRequired'"
 if (mailer) db.db.exec("INSERT OR IGNORE INTO settings VALUES('emailRequired','true')")
 const codes = mailer ? new EmailCodes(db.db, mailer) : null
 const accounts = new Accounts(db, origin, { signupCode, publicSignup, railway, codes })
+const alerts = new Alerts(db, origin, mailer)
 const access = { registrationCodeRequired: Boolean(signupCode), emailVerification: Boolean(codes) }
 const spanCounts = new Map()
 let spanWindowEnd = 0
@@ -165,6 +167,9 @@ const app = http.createServer(async (req, res) => {
       path === '/api/health' &&
       req.headers.host === 'healthcheck.railway.app'
     if (!probe && !allowed(req)) return reply(403, { error: 'Unrecognized host or origin' })
+    const preferences = path.match(/^\/api\/projects\/([\w-]+)\/alerts$/)
+    if (preferences && req.method === 'GET')
+      return reply(200, alerts.handle(accounts.require(req), preferences[1]))
     if (path === '/api/workspace' && req.method === 'GET') {
       const user = accounts.session(accounts.sessionId(req))
       return reply(200, user ? workspace(user) : { user: null, projects: [], ...access })
@@ -221,6 +226,7 @@ const app = http.createServer(async (req, res) => {
         return reply(200, { deleted: true })
       }
       const user = accounts.require(req)
+      if (preferences) return reply(200, alerts.handle(user, preferences[1], input))
       if (path === '/api/projects') return reply(201, accounts.create(user, input.name))
       const keys = path.match(/^\/api\/projects\/([\w-]+)\/keys(?:\/([\w-]+)\/revoke)?$/)
       if (keys) {
@@ -359,6 +365,7 @@ if (firstRun) db.fault = demo.fault
 console.log('FaultLens ready at http://127.0.0.1:' + port)
 const timer = setInterval(() => {
   for (const m of stores.values()) m.tick()
+  alerts.drain().catch(() => console.error('Notification queue unavailable'))
   const cache = Object.create(null)
   for (const client of ws.clients) {
     if (!accounts.session(client.session)) {

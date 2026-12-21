@@ -375,6 +375,56 @@ await mongoose.connect(process.env.MONGODB_URI, { monitorCommands: true })`,
     ],
   },
   {
+    slug: 'alerts',
+    group: 'Investigate',
+    title: 'Incident alerts',
+    intro:
+      'Send incident and recovery notifications to a verified inbox, a Slack channel or a Discord channel. Alerts are off by default for each private project.',
+    sections: [
+      {
+        title: 'Choose a project',
+        text: 'Open your project, select Incidents and choose Alert settings. You can also open Alert settings from Settings. Choose one or more channels, set your rules and select Save changes. The shared demo cannot send alerts.',
+        note: 'Choose destinations you control. Recipients see the project and service names, incident number, type, affected requests, detection latency, time and a link. The link requires the project owner to sign in. Keep sensitive data out of names.',
+      },
+      {
+        title: 'Email',
+        text: 'Select Email to notify your verified account address. Self-hosted servers need the Brevo sender used for verification. Email alerts share the server’s sending allowance with login codes.',
+      },
+      {
+        title: 'Slack',
+        text: 'Enable Incoming Webhooks in a Slack app, add a webhook to your workspace and select a channel. Copy the URL beginning with https://hooks.slack.com/services/ into the Slack field. Use the original URL without query parameters.',
+        link: [
+          'Create a Slack incoming webhook',
+          'https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/',
+        ],
+      },
+      {
+        title: 'Discord',
+        text: 'In the channel settings, open Integrations and create a webhook. Copy its URL beginning with https://discord.com/api/webhooks/ into the Discord field. FaultLens disables message mentions.',
+        link: [
+          'Discord webhook setup',
+          'https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks',
+        ],
+        note: 'Treat webhook URLs like passwords. Saved URLs are hidden. Paste a replacement or uncheck a channel and save to remove it, its delivery history and queued messages. Messages already submitted to the provider cannot be recalled.',
+      },
+      {
+        title: 'Tune notifications',
+        text: 'Choose errors, latency or both. The default of three affected requests allows alerts as soon as the detector opens an incident. Increase this count to wait for more impact. A minimum latency of 800 ms filters out latency incidents measured below 800 ms at detection. This setting has no effect on errors or dashboard detection.',
+        note: 'Each matching active incident queues one opening alert per channel. Recovery follows a successful opening notification when enabled. Incidents that open and recover within one evaluation batch are skipped. Changes apply on the next incident update.',
+      },
+      {
+        title: 'Check delivery',
+        text: 'Select Send test beside a saved channel. It sends a real message without creating an incident. Recent deliveries lists the last six results. Accepted means the provider acknowledged the message. For Failed, check the webhook or sender. For Limit reached, wait for the usage window to reset. Tests have a one-minute cooldown.',
+        note: 'Transient delivery errors can be retried twice. A timeout or restart after provider acceptance can cause duplicate messages. The server must be running to evaluate incidents and deliver alerts. The dashboard can stay closed.',
+      },
+      {
+        title: 'Sending limits and backups',
+        text: 'Each project has up to 10 alert email attempts per rolling day and 120 attempts per webhook channel per rolling hour. Across the installation, alerts stop at 40 email attempts or 200 total emails in 24 hours, whichever comes first. Tests and retries count. Authentication can use the full 250-attempt budget.',
+        note: 'For self-hosted backups, keep a separate secure copy of the .alerts.key file next to the original SQLite database. Restore the key beside the restored database or enter replacement webhooks. A SQLite backup alone cannot decrypt them.',
+      },
+    ],
+  },
+  {
     slug: 'replay',
     group: 'Investigate',
     title: 'Incident replay',

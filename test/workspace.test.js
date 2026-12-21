@@ -93,6 +93,28 @@ for (const open of [true, false]) {
     const a = await request('/api/projects', { name: 'Checkout' }, one.cookie, '', 201)
     const b = await request('/api/projects', { name: 'Inventory' }, one.cookie, '', 201)
     assert.notEqual(a.token, b.token)
+    const alerts = '/api/projects/' + a.id + '/alerts'
+    const preferences = {
+      action: 'save',
+      email: false,
+      slack: 'https://hooks.slack.com/services/T/B/test-secret',
+      discord: false,
+      errors: true,
+      latency: false,
+      recovery: true,
+      hits: 6,
+      ms: 0,
+    }
+    await request(alerts, null, '', a.token, 401)
+    await request(alerts, preferences, two.cookie, '', 404)
+    await request(alerts, null, two.cookie, '', 404)
+    await request('/api/projects/demo/alerts', preferences, one.cookie, '', 404)
+    await request(alerts, { ...preferences, email: true }, one.cookie, '', 400)
+    const saved = await request(alerts, preferences, one.cookie)
+    assert.deepEqual(saved.channels, ['slack'])
+    assert.equal(saved.canEmail, false)
+    assert.ok(!JSON.stringify(saved).includes('test-secret'))
+    assert.equal((await request(alerts, null, one.cookie)).hits, 6)
     await request('/api/projects', { name: 'checkout' }, one.cookie, '', 409)
     assert.deepEqual((await request('/api/workspace', null, two.cookie)).projects, [])
     await request('/api/projects/' + a.id + '/keys', {}, two.cookie, '', 404)
@@ -242,6 +264,11 @@ for (const open of [true, false]) {
         assert.equal(stored.db.prepare('SELECT id FROM projects WHERE id=?').get(id), undefined)
         assert.equal(stored.db.prepare('SELECT id FROM ingest_keys WHERE project=?').get(id), undefined)
         assert.equal(stored.db.prepare('SELECT id FROM traces WHERE source=?').get(id), undefined)
+        for (const table of ['alert_routes', 'alert_settings', 'alert_jobs', 'alert_usage'])
+          assert.equal(
+            stored.db.prepare('SELECT 1 FROM ' + table + ' WHERE project=?').get(id),
+            undefined,
+          )
       }
     } finally {
       stored.close()

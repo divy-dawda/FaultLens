@@ -14,8 +14,8 @@ export function brevoMailer(env, origin) {
   if (!key && !sender) return null
   if (!key || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender || ''))
     throw Error('Configure both BREVO_API_KEY and FAULTLENS_EMAIL_FROM')
-  return async (email, purpose, code) => {
-    const subject = subjects[purpose]
+  return async (email, purpose, content) => {
+    const subject = purpose === 'incident' ? content.subject : subjects[purpose]
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       redirect: 'error',
@@ -25,16 +25,20 @@ export function brevoMailer(env, origin) {
         sender: { name: 'FaultLens', email: sender },
         to: [{ email }],
         subject,
-        textContent: [
-          subject,
-          'Your single-use code is ' + code + '. It expires in 10 minutes.',
-          'Enter it only on ' + origin + '. Never share this code with anyone.',
-          'If you did not request this code, you can ignore this email.',
-        ].join('\n\n'),
+        textContent:
+          purpose === 'incident'
+            ? content.text
+            : [
+                subject,
+                'Your single-use code is ' + content + '. It expires in 10 minutes.',
+                'Enter it only on ' + origin + '. Never share this code with anyone.',
+                'If you did not request this code, you can ignore this email.',
+              ].join('\n\n'),
       }),
     })
     await response.body?.cancel()
-    if (!response.ok) throw Error('Mail provider rejected delivery')
+    if (!response.ok)
+      throw Object.assign(Error('Mail provider rejected delivery'), { status: response.status })
   }
 }
 

@@ -1,0 +1,126 @@
+.alertSettings fieldset {
+  margin: 20px 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.alertSettings legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.alertSettings label,
+.alertTypes,
+.alertRoute > div,
+.alertActions,
+.delivery,
+.deliveryState {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alertSettings label {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+}
+.alertSettings small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+.alertRoute {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 6px;
+}
+.alertRoute:has(:checked) {
+  background: #f5fcfb;
+  border-color: #96d9ce;
+}
+.alertRoute > div,
+.delivery {
+  justify-content: space-between;
+}
+.alertRoute small {
+  margin-left: 24px;
+}
+.alertSettings input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  margin: 0;
+}
+.alertSettings input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #cbd6e0;
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 10px;
+  margin-top: 8px;
+}
+.alertSettings input[readonly] {
+  opacity: 0.5;
+}
+.alertTypes {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.alertLimits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 16px 0 8px;
+}
+.alertLimits label {
+  display: block;
+  cursor: default;
+  min-width: 0;
+}
+.alertActions {
+  gap: 14px;
+  font-size: 12px;
+  color: var(--teal);
+}
+.alertActions button {
+  flex-shrink: 0;
+}
+.delivery {
+  font-size: 13px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.deliveryState {
+  font-size: 12px;
+  font-weight: 600;
+  color: #975b08;
+}
+.deliveryState.sent {
+  color: #027b63;
+}
+.deliveryState.failed,
+.deliveryState.limited {
+  color: #b22c40;
+}
+@media (max-width: 450px) {
+  .alertLimits {
+    grid-template-columns: 1fr;
+  }
+  .alertTypes {
+    gap: 9px;
+  }
+  .alertActions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
